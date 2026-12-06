@@ -8,12 +8,13 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Mishari Alafasy — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Mishari Alafasy — Exact Ayah Tracing)',
     availableSurahs: 114,
     isDefault: true,
     quranComId: 7,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Alafasy_128kbps',
   },
   {
     id: 'abdulrahman_sudais',
@@ -22,11 +23,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/abdurrahmaan_as_sudais/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Abdur-Rahman as-Sudais — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Abdur-Rahman as-Sudais — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 3,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Abdurrahmaan_As-Sudais_192kbps',
   },
   {
     id: 'saud_shuraim',
@@ -35,11 +37,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/saud_ash-shuraym/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Sa`ud ash-Shuraym — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Sa`ud ash-Shuraym — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 10,
     urlMode: 'padded3',
     supportsExactTracing: true,
+    everyAyahFolder: 'Saood_ash-Shuraym_128kbps',
   },
   {
     id: 'abdulbasit_murattal',
@@ -48,11 +51,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/abdul_baset/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (AbdulBaset Murattal — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (AbdulBaset Murattal — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 2,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Abdul_Basit_Murattal_192kbps',
   },
   {
     id: 'mahmoud_husary',
@@ -61,11 +65,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/khalil_al_husary/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Al-Husary — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Al-Husary — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 6,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Husary_128kbps',
   },
   {
     id: 'minshawi_murattal',
@@ -74,11 +79,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/siddiq_minshawi/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Al-Minshawi — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Al-Minshawi — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 9,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Minshawy_Murattal_128kbps',
   },
   {
     id: 'abubakr_shatri',
@@ -87,11 +93,12 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/qdc/abu_bakr_shatri/murattal/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Abu Bakr al-Shatri — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Abu Bakr al-Shatri — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 4,
     urlMode: 'unpadded',
     supportsExactTracing: true,
+    everyAyahFolder: 'Abu_Bakr_Ash-Shaatree_128kbps',
   },
   {
     id: 'yasser_dosari',
@@ -100,59 +107,64 @@ export const RECITERS: ReciterInfo[] = [
     riwayah: "Hafs 'an Asim",
     style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/quran/yasser_ad-dussary/',
-    sourceAttribution: 'QuranicAudio / Quran.com QDC (Yasser Ad-Dosari — Exact Ayah Timestamps)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Yasser Ad-Dosari — Exact Ayah Tracing)',
     availableSurahs: 114,
     quranComId: 97,
     urlMode: 'padded3',
     supportsExactTracing: true,
+    everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
   },
   {
     id: 'maher_muaiqly',
     name: 'Maher Al-Muaiqly',
     arabicName: 'ماهر المعيقلي',
     riwayah: "Hafs 'an Asim",
-    style: 'Murattal (256 kbps)',
+    style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/quran/maher_256/',
-    sourceAttribution: 'QuranicAudio.com (Maher al-Muaiqly — Surah MP3 archive)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Maher al-Muaiqly — Exact Ayah Tracing)',
     availableSurahs: 114,
     urlMode: 'padded3',
-    supportsExactTracing: false,
+    supportsExactTracing: true,
+    everyAyahFolder: 'MaherAlMuaiqly128kbps',
   },
   {
     id: 'saad_ghamdi',
     name: 'Saad Al-Ghamdi',
     arabicName: 'سعد الغامدي',
     riwayah: "Hafs 'an Asim",
-    style: 'Murattal',
+    style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/quran/sa3d_al-ghaamidi/complete/',
-    sourceAttribution: 'QuranicAudio.com (Saad al-Ghamdi — Surah MP3 archive)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Saad al-Ghamdi — Exact Ayah Tracing)',
     availableSurahs: 114,
     urlMode: 'padded3',
-    supportsExactTracing: false,
+    supportsExactTracing: true,
+    everyAyahFolder: 'Ghamadi_40kbps',
   },
   {
     id: 'abdullah_basfar',
     name: 'Abdullah Basfar',
     arabicName: 'عبد الله بصفر',
     riwayah: "Hafs 'an Asim",
-    style: 'Murattal',
+    style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/quran/abdullaah_basfar/',
-    sourceAttribution: 'QuranicAudio.com (Abdullah Basfar — Surah MP3 archive)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Abdullah Basfar — Exact Ayah Tracing)',
     availableSurahs: 114,
     urlMode: 'padded3',
-    supportsExactTracing: false,
+    supportsExactTracing: true,
+    everyAyahFolder: 'Abdullah_Basfar_192kbps',
   },
   {
     id: 'ibrahim_akhdar',
     name: 'Ibrahim Al-Akhdar',
     arabicName: 'إبراهيم الأخضر',
     riwayah: "Hafs 'an Asim",
-    style: 'Murattal',
+    style: 'Murattal · Exact Ayah Tracing',
     baseUrl: 'https://download.quranicaudio.com/quran/ibrahim_al_akhdar/',
-    sourceAttribution: 'QuranicAudio.com (Ibrahim Al Akhdar — Surah MP3 archive)',
+    sourceAttribution: 'QuranicAudio / EveryAyah (Ibrahim Al Akhdar — Exact Ayah Tracing)',
     availableSurahs: 114,
     urlMode: 'padded3',
-    supportsExactTracing: false,
+    supportsExactTracing: true,
+    everyAyahFolder: 'Ibrahim_Akhdar_32kbps',
   },
 ];
 
@@ -162,7 +174,7 @@ export const RIWAYAH_INFO = {
   textSource: 'Tanzil Uthmani Script via AlQuran Cloud (quran-uthmani)',
   explanation: [
     "A Qari (Reciter) is an individual reciter's voice and melodic style (such as Mishary Alafasy or Abdul Basit), whereas a Qira'at or Riwayah (such as Hafs 'an Asim, Warsh 'an Nafi', or Qalun 'an Nafi') is a canonical transmission of Qur'anic recitation rules, orthography, and pronunciation.",
-    "All reciters in this library recite in the Riwayah of Hafs 'an Asim, matching the bundled verified Uthmani Arabic text (quran-uthmani). Reciters marked Exact Ayah Tracing provide live millisecond-synced verse highlighting across every ayah.",
+    "All 12 reciters in this library recite in Hafs 'an Asim, matching the bundled verified Uthmani Arabic text (quran-uthmani), with instant Ayah-by-Ayah live tracing.",
   ],
 };
 
@@ -170,6 +182,16 @@ export function getSurahAudioUrl(reciter: ReciterInfo, surahNumber: number): str
   const filename =
     reciter.urlMode === 'unpadded' ? String(surahNumber) : String(surahNumber).padStart(3, '0');
   return `${reciter.baseUrl}${filename}.mp3`;
+}
+
+export function getAyahAudioUrl(
+  reciter: ReciterInfo,
+  surahNumber: number,
+  ayahNumberInSurah: number
+): string {
+  const s = String(surahNumber).padStart(3, '0');
+  const a = String(ayahNumberInSurah).padStart(3, '0');
+  return `https://everyayah.com/data/${reciter.everyAyahFolder}/${s}${a}.mp3`;
 }
 
 export async function fetchSurahAudioMetaAndTimestamps(
@@ -197,6 +219,7 @@ export async function fetchSurahAudioMetaAndTimestamps(
           verse_key?: string;
           timestamp_from?: number;
           timestamp_to?: number;
+          segments?: [number, number?, number?][];
         }[];
       };
     };
@@ -212,9 +235,15 @@ export async function fetchSurahAudioMetaAndTimestamps(
         typeof item.timestamp_from === 'number' &&
         typeof item.timestamp_to === 'number'
       ) {
+        // Use the actual earliest vocal word onset when earlier than timestamp_from
+        const firstWordStart = item.segments?.[0]?.[1];
+        const onsetMs =
+          typeof firstWordStart === 'number' && Number.isFinite(firstWordStart)
+            ? Math.min(item.timestamp_from, firstWordStart)
+            : item.timestamp_from;
         timestamps.push({
           ayahNumber,
-          timestampFromMs: item.timestamp_from,
+          timestampFromMs: onsetMs,
           timestampToMs: item.timestamp_to,
         });
       }

@@ -24,6 +24,8 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
 
   const {
     currentTrack,
+    playbackMode,
+    totalAyahsInTrack,
     isPlaying,
     isLoadingAudio,
     playerError,
@@ -34,6 +36,7 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
     sleepTimerMode,
     sleepRemainingSec,
     tracedAyahNumber,
+    seekToAyah,
     togglePlayPause,
     seekTo,
     setPlaybackRate,
@@ -47,6 +50,17 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
   if (!currentTrack) return null;
 
   const reciter = RECITERS.find((r) => r.id === currentTrack.reciterId);
+  const resolvedTotalAyahs =
+    totalAyahsInTrack > 0
+      ? totalAyahsInTrack
+      : surahs.find((s) => s.number === currentTrack.surahNumber)?.ayahs.length ?? 0;
+
+  const activeAyahLabel =
+    tracedAyahNumber === 0
+      ? 'Basmalah'
+      : tracedAyahNumber !== null
+      ? `Ayah ${tracedAyahNumber}`
+      : '';
 
   return (
     <div className="fixed bottom-16 md:bottom-0 left-0 right-0 md:left-64 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#121C16]/95 backdrop-blur-md overflow-x-hidden">
@@ -55,23 +69,54 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
           {playerError && (
             <p className="text-xs text-red-600 dark:text-red-400">{playerError}</p>
           )}
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-mono-num text-slate-500 w-12">
-              {formatAudioSeconds(currentTime)}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={duration || 100}
-              value={currentTime}
-              onChange={(e) => seekTo(Number(e.target.value))}
-              aria-label="Audio seek bar"
-              className="flex-1 accent-[#15964F] cursor-pointer"
-            />
-            <span className="text-xs font-mono-num text-slate-500 w-12 text-right">
-              {formatAudioSeconds(duration)}
-            </span>
-          </div>
+
+          {playbackMode === 'per_ayah' && resolvedTotalAyahs > 0 ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 font-mono-num">
+                <span>
+                  {tracedAyahNumber === 0
+                    ? 'Opening Basmalah'
+                    : `Ayah ${tracedAyahNumber ?? 1} of ${resolvedTotalAyahs}`}
+                </span>
+                <span>
+                  {formatAudioSeconds(currentTime)} / {formatAudioSeconds(duration)}
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono-num text-slate-500 w-7">1</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={resolvedTotalAyahs}
+                  value={Math.max(1, tracedAyahNumber ?? 1)}
+                  onChange={(e) => seekToAyah(currentTrack.surahNumber, Number(e.target.value))}
+                  aria-label="Jump to Ayah"
+                  className="flex-1 accent-[#15964F] cursor-pointer"
+                />
+                <span className="text-xs font-mono-num text-slate-500 w-9 text-right">
+                  {resolvedTotalAyahs}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono-num text-slate-500 w-12">
+                {formatAudioSeconds(currentTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={duration || 100}
+                value={currentTime}
+                onChange={(e) => seekTo(Number(e.target.value))}
+                aria-label="Audio seek bar"
+                className="flex-1 accent-[#15964F] cursor-pointer"
+              />
+              <span className="text-xs font-mono-num text-slate-500 w-12 text-right">
+                {formatAudioSeconds(duration)}
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -140,10 +185,10 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
               {currentTrack.surahNumber}. {currentTrack.surahName}
-              {tracedAyahNumber ? ` · Ayah ${tracedAyahNumber}` : ''}
+              {activeAyahLabel ? ` · ${activeAyahLabel}` : ''}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {reciter?.name} · {currentTrack.offline ? 'Offline Storage' : 'Online Stream'}
+              {reciter?.name} · {currentTrack.offline ? 'Offline Storage' : 'Ayah-Synced Stream'}
             </p>
           </div>
         </button>

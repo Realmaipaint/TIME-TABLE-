@@ -99,7 +99,6 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
     isPlaying,
     togglePlayPause,
     tracedAyahNumber,
-    tracingMode,
   } = useQuranAudio();
 
   const activeReciter = RECITERS.find((r) => r.id === defaultReciterId) || RECITERS[0];
@@ -205,14 +204,16 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
     return (startingOnPage || activePageData.segments[0]).surah;
   }, [activePageData, currentTrack]);
 
-  // Auto-flip Mushaf page + auto-scroll smoothly during live Ayah tracing
+  // Auto-flip Mushaf page + immediate auto-scroll during live Ayah tracing (0 = opening Basmalah)
   useEffect(() => {
     if (!selectedPage || !autoFollowTrace || !currentTrack || tracedAyahNumber === null) return;
     const playingSurah = surahs.find((s) => s.number === currentTrack.surahNumber);
-    const tracedAyahObj = playingSurah?.ayahs.find((a) => a.numberInSurah === tracedAyahNumber);
+    const lookupAyahNum = tracedAyahNumber === 0 ? 1 : tracedAyahNumber;
+    const tracedAyahObj = playingSurah?.ayahs.find((a) => a.numberInSurah === lookupAyahNum);
     if (!tracedAyahObj) return;
 
-    if (tracedAyahObj.page !== selectedPage) {
+    const needsPageFlip = tracedAyahObj.page !== selectedPage;
+    if (needsPageFlip) {
       setSelectedPage(tracedAyahObj.page);
       setJumpPage(String(tracedAyahObj.page));
     }
@@ -220,10 +221,19 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
     const key = `${currentTrack.surahNumber}:${tracedAyahNumber}`;
     if (lastAutoScrolledKeyRef.current !== key) {
       lastAutoScrolledKeyRef.current = key;
-      setTimeout(() => {
-        const el = document.getElementById(`ayah-${currentTrack.surahNumber}-${tracedAyahNumber}`);
+      const targetId =
+        tracedAyahNumber === 0
+          ? `basmalah-${currentTrack.surahNumber}`
+          : `ayah-${currentTrack.surahNumber}-${tracedAyahNumber}`;
+      const scrollNow = () => {
+        const el = document.getElementById(targetId);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 60);
+      };
+      if (needsPageFlip) {
+        window.requestAnimationFrame(scrollNow);
+      } else {
+        scrollNow();
+      }
     }
   }, [selectedPage, autoFollowTrace, currentTrack, tracedAyahNumber, surahs]);
 
@@ -325,13 +335,15 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
       activePageData.segments.some(
         (seg) =>
           seg.surah.number === currentTrack.surahNumber &&
-          seg.ayahs.some((a) => a.numberInSurah === tracedAyahNumber)
+          ((tracedAyahNumber === 0 && seg.ayahs[0]?.numberInSurah === 1) ||
+            seg.ayahs.some((a) => a.numberInSurah === tracedAyahNumber))
       );
 
     return (
       <div className="space-y-4">
-        {/* Compact Reader Controls Bar */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-3.5 sm:p-4 flex flex-col gap-3">
+        {/* Organized Reader Controls Bar */}
+        <div className="max-w-3xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-3.5 sm:p-4 space-y-3">
+          {/* Row 1: Navigation, Page Jump, Auto-Trace & Typography */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               onClick={() => {
@@ -344,15 +356,14 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               Index
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={() => activePageData.page > 1 && openPageAt(activePageData.page - 1)}
                 disabled={activePageData.page <= 1}
                 aria-label="Previous Mushaf Page"
-                className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">Prev</span>
               </button>
 
               <form
@@ -360,9 +371,9 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                   e.preventDefault();
                   openPageAt(Number(jumpPage) || 1);
                 }}
-                className="flex items-center gap-1.5"
+                className="flex items-center gap-1.5 px-1"
               >
-                <span className="text-xs text-slate-500 dark:text-slate-400">Page</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">Page</span>
                 <input
                   type="number"
                   min={1}
@@ -380,15 +391,48 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                 onClick={() => activePageData.page < 604 && openPageAt(activePageData.page + 1)}
                 disabled={activePageData.page >= 604}
                 aria-label="Next Mushaf Page"
-                className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                <span className="hidden sm:inline">Next</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setAutoFollowTrace((v) => !v)}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                  autoFollowTrace
+                    ? 'border-[#15964F] bg-[#15964F]/10 text-[#15964F] dark:text-[#22C56A]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>Auto-Trace</span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => onUpdateFontSize(Math.max(20, fontSize - 2))}
+                  aria-label="Decrease Arabic font size"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="w-6 text-center text-xs font-mono-num text-slate-700 dark:text-slate-200">
+                  {fontSize}
+                </span>
+                <button
+                  onClick={() => onUpdateFontSize(Math.min(44, fontSize + 2))}
+                  aria-label="Increase Arabic font size"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Audio + Live Tracing Controls + Font Size Bar */}
+          {/* Row 2: Recitation Playback, Qari Switch & Live Sync Status */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -399,11 +443,17 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                     const startAyah =
                       activePageData.segments.find((s) => s.surah.number === primarySurahOnPage.number)
                         ?.ayahs[0]?.numberInSurah || 1;
+                    const playArg =
+                      startAyah === 1 &&
+                      primarySurahOnPage.number !== 1 &&
+                      primarySurahOnPage.number !== 9
+                        ? undefined
+                        : startAyah;
                     void playSurah(
                       activeReciter.id,
                       primarySurahOnPage.number,
                       primarySurahOnPage.englishName,
-                      startAyah
+                      playArg
                     );
                   }
                 }}
@@ -438,64 +488,40 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setAutoFollowTrace((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold transition-colors ${
-                  autoFollowTrace
-                    ? 'border-[#15964F] bg-[#15964F]/10 text-[#15964F] dark:text-[#22C56A]'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                Auto-Trace: {autoFollowTrace ? 'On' : 'Off'}
-              </button>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => onUpdateFontSize(Math.max(20, fontSize - 2))}
-                  aria-label="Decrease Arabic font size"
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="w-6 text-center text-xs font-mono-num text-slate-700 dark:text-slate-200">
-                  {fontSize}
-                </span>
-                <button
-                  onClick={() => onUpdateFontSize(Math.min(44, fontSize + 2))}
-                  aria-label="Increase Arabic font size"
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            <button
+              onClick={onOpenReciters}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-[#15964F] hover:text-[#15964F] transition-colors max-w-full"
+            >
+              <Headphones className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{activeReciter.name}</span>
+            </button>
           </div>
 
-          {/* Live Ayah Tracing Status Strip */}
+          {/* Live Ayah Tracing Strip (shown only during active recitation) */}
           {currentTrack && tracedAyahNumber !== null && (
             <div className="rounded-xl bg-[#15964F]/10 dark:bg-[#22C56A]/15 border border-[#15964F]/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0E6F3A] dark:text-[#22C56A] tabular-nums">
                 <Volume2 className="w-4 h-4 shrink-0" />
                 <span>
-                  Tracing {currentTrack.surahName} {currentTrack.surahNumber}:{tracedAyahNumber}
+                  {tracedAyahNumber === 0
+                    ? `Tracing ${currentTrack.surahName} · Basmalah`
+                    : `Tracing ${currentTrack.surahName} ${currentTrack.surahNumber}:${tracedAyahNumber}`}
                   {!isTracedPlayingOnThisPage ? ' (on another page)' : ''}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                {!isTracedPlayingOnThisPage && (
-                  <button
-                    onClick={() => openSurahAt(currentTrack.surahNumber, tracedAyahNumber)}
-                    className="text-xs font-bold underline text-[#15964F] dark:text-[#22C56A]"
-                  >
-                    Go to Recited Ayah
-                  </button>
-                )}
-                <span className="text-[11px] font-medium text-[#15964F] dark:text-[#22C56A]">
-                  {tracingMode === 'exact' ? 'Exact Timestamp Sync' : 'Audio Synced'}
-                </span>
-              </div>
+              {!isTracedPlayingOnThisPage && (
+                <button
+                  onClick={() =>
+                    openSurahAt(
+                      currentTrack.surahNumber,
+                      tracedAyahNumber === 0 ? 1 : tracedAyahNumber
+                    )
+                  }
+                  className="text-xs font-bold underline text-[#15964F] dark:text-[#22C56A]"
+                >
+                  Go to Recited Ayah
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -511,30 +537,32 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
             const dx = endX - touchStartXRef.current;
             touchStartXRef.current = null;
             if (Math.abs(dx) < 55) return;
-            // Right-to-left Mushaf swipe OR intuitive forward/back
             if (dx > 55 && activePageData.page < 604) {
               openPageAt(activePageData.page + 1);
             } else if (dx < -55 && activePageData.page > 1) {
               openPageAt(activePageData.page - 1);
             }
           }}
-          className="max-w-3xl mx-auto rounded-lg sm:rounded-xl border border-[#D8D0BE] dark:border-slate-700 bg-[#FAF6EC] dark:bg-[#101913] px-4 py-4 sm:px-8 sm:py-6 shadow-[4px_0_0_#EDE7D8,7px_0_0_#E2DAC6] dark:shadow-[4px_0_0_#19261E,7px_0_0_#223228]"
+          className="max-w-3xl mx-auto rounded-lg sm:rounded-xl border border-[#D8D0BE] dark:border-slate-700 bg-[#FAF6EC] dark:bg-[#101913] p-2.5 sm:p-4 shadow-[4px_0_0_#EDE7D8,7px_0_0_#E2DAC6] dark:shadow-[4px_0_0_#19261E,7px_0_0_#223228]"
         >
-          {/* Classic Top Running Header (Surah Name on Left · Juz' on Right, matching screenshot) */}
-          <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#E5DEC9] dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+          {/* Classic Top Running Header (Surah Name on Left · Juz' on Right) */}
+          <div className="flex items-center justify-between gap-2 px-2 pb-2.5 mb-3 border-b border-[#E5DEC9] dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
             <span className="truncate">{pageSurahTitles}</span>
             <span className="shrink-0 tabular-nums">Juz&apos; {activePageData.juz}</span>
           </div>
 
-          {/* Consecutive Surah Blocks on this Page */}
-          <div className="space-y-4">
+          {/* Inner Framed Mushaf Page Margin */}
+          <div className="rounded-md border border-[#E2DAC5] dark:border-slate-800/90 px-3.5 py-4 sm:px-6 sm:py-5 space-y-5">
             {activePageData.segments.map((segment) => {
               const startsAtAyahOne = segment.ayahs[0]?.numberInSurah === 1;
+              const isBasmalahTraced =
+                currentTrack?.surahNumber === segment.surah.number && tracedAyahNumber === 0;
+
               return (
-                <div key={`${activePageData.page}-${segment.surah.number}`} className="space-y-3">
+                <div key={`${activePageData.page}-${segment.surah.number}`} className="space-y-3.5">
                   {/* Ornate Mushaf Surah Cartouche Banner when a Surah begins on this page */}
                   {startsAtAyahOne && (
-                    <div className="my-2">
+                    <div className="space-y-2.5">
                       <div className="relative border-2 border-[#4A4336] dark:border-[#22C56A]/60 rounded-sm bg-[#F2EBDA] dark:bg-[#16231B] px-3 py-2 flex items-center justify-between gap-2">
                         <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-[#4A4336] dark:border-[#22C56A]/60 bg-[#FAF6EC] dark:bg-[#101913] flex items-center justify-center text-[10px] font-mono-num font-bold text-[#4A4336] dark:text-[#22C56A] shrink-0">
                           {segment.surah.number}
@@ -551,12 +579,19 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
 
                       {/* Centered Basmalah immediately under the Surah Banner (Surahs 2..114 except 9) */}
                       {segment.surah.number !== 1 && segment.surah.number !== 9 && (
-                        <p
-                          dir="rtl"
-                          className="font-arabic text-center text-2xl sm:text-3xl text-slate-950 dark:text-slate-100 pt-3 pb-1"
-                        >
-                          بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-                        </p>
+                        <div className="text-center pt-1">
+                          <span
+                            id={`basmalah-${segment.surah.number}`}
+                            dir="rtl"
+                            className={`inline-block font-arabic text-2xl sm:text-3xl rounded-lg px-3 py-0.5 transition-colors duration-100 ${
+                              isBasmalahTraced
+                                ? 'bg-[#15964F]/22 dark:bg-[#22C56A]/28 text-[#06381B] dark:text-emerald-50'
+                                : 'text-slate-950 dark:text-slate-100'
+                            }`}
+                          >
+                            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                          </span>
+                        </div>
                       )}
                     </div>
                   )}
@@ -598,11 +633,11 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                                 : { surah: segment.surah, ayah }
                             )
                           }
-                          className={`inline cursor-pointer rounded transition-colors duration-150 ${
+                          className={`inline cursor-pointer box-decoration-clone rounded-[4px] transition-colors duration-75 ${
                             isTraced
-                              ? 'bg-[#15964F]/25 dark:bg-[#22C56A]/30 text-[#06381B] dark:text-emerald-50 ring-2 ring-[#15964F]/60 px-1'
+                              ? 'bg-[#15964F]/24 dark:bg-[#22C56A]/30 text-[#06381B] dark:text-emerald-50'
                               : isSelected || isJumped
-                              ? 'bg-[#15964F]/15 dark:bg-[#22C56A]/20 px-0.5'
+                              ? 'bg-[#15964F]/14 dark:bg-[#22C56A]/20'
                               : isLastRead || isBookmarked
                               ? 'underline decoration-[#15964F]/60 decoration-2 underline-offset-8'
                               : 'hover:bg-[#15964F]/8'
@@ -628,7 +663,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
           </div>
 
           {/* Centered Classic Mushaf Page Number Footer */}
-          <div className="pt-5 mt-5 border-t border-[#E5DEC9]/70 dark:border-slate-800 text-center">
+          <div className="pt-3.5 mt-3 text-center">
             <span className="text-sm font-mono-num font-medium text-slate-600 dark:text-slate-400">
               {activePageData.page}
             </span>

@@ -122,6 +122,7 @@ export interface ReciterInfo {
   quranComId?: number;
   urlMode?: 'padded3' | 'unpadded';
   supportsExactTracing?: boolean;
+  everyAyahFolder: string;
 }
 
 export interface DownloadedAudioMeta {
