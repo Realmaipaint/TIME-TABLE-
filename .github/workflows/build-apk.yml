@@ -29,12 +29,12 @@ jobs:
 
       - name: Install dependencies & build web bundle
         run: |
-          npm install --no-audit --no-fund
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
       - name: Initialize Capacitor Android project
         run: |
-          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           rm -f capacitor.config.json capacitor.config.ts
           npx cap init "Qur'an Companion" "com.personaldev.qurancompanion" --web-dir dist
           npx cap add android
@@ -62,7 +62,7 @@ jobs:
               fs.writeFileSync(process.argv[1], xml);
             }
           ' "$MANIFEST"
-          for dir in android/app/src/main/res/mipmap-*; do
+          for dir in android/app/src/main/res/mipmap-mdpi android/app/src/main/res/mipmap-hdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/mipmap-xxhdpi android/app/src/main/res/mipmap-xxxhdpi; do
             if [ -d "$dir" ]; then
               cp -f public/pwa-512x512.png "$dir/ic_launcher.png" || true
               cp -f public/pwa-512x512.png "$dir/ic_launcher_round.png" || true
