@@ -120,6 +120,7 @@ export interface ReciterInfo {
   availableSurahs: number; // 114
   isDefault?: boolean;
   quranComId?: number;
+  mp3QuranReadId?: number;
   urlMode?: 'padded3' | 'unpadded';
   supportsExactTracing?: boolean;
   everyAyahFolder: string;
