@@ -119,13 +119,14 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
   const toggleDayInEdit = (day: WeekdayKey) => {
     if (!editing) return;
     const exists = editing.days.includes(day);
+    if (exists && editing.days.length <= 1) return;
     const nextDays = exists ? editing.days.filter((d) => d !== day) : [...editing.days, day];
     setEditing({ ...editing, days: nextDays });
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing || !editing.label.trim()) return;
+    if (!editing || !editing.label.trim() || editing.days.length === 0) return;
     unlockAlarmAudio();
     onSaveAlarm({ ...editing, label: editing.label.trim() });
     setEditing(null);

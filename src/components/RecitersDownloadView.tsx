@@ -208,6 +208,7 @@ export const RecitersDownloadView: React.FC<RecitersDownloadViewProps> = ({
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                     {r.riwayah} · {count}/114 downloaded
                     {bytes > 0 ? ` (${formatBytes(bytes)})` : ''}
+                    {r.supportsExactTracing ? ' · Exact Tracing' : ''}
                   </p>
                 </div>
                 <span className="font-arabic text-lg text-slate-700 dark:text-slate-200 shrink-0">

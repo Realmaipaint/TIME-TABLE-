@@ -25,7 +25,7 @@ import { RecitersDownloadView } from './components/RecitersDownloadView';
 import { StudyTrackerView, VideoSocialPlannerView } from './components/StudyVideoPlannersView';
 import { TimetableView } from './components/TimetableView';
 import { PrayerQuranTrackerView, TahajjudTrackerView } from './components/WorshipTrackersView';
-import { QuranAudioProvider } from './context/QuranAudioContext';
+import { QuranAudioProvider, useQuranAudio } from './context/QuranAudioContext';
 import { DEFAULT_TIMETABLE } from './data/timetableData';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
@@ -85,7 +85,14 @@ function AppShell() {
   // Active Ringing Alarm Modal
   const [ringingAlarm, setRingingAlarm] = useState<AlarmItem | null>(null);
   const [snoozedAlarm, setSnoozedAlarm] = useState<{ alarm: AlarmItem; triggerAtMs: number } | null>(null);
+  const snoozedAlarmRef = useRef<{ alarm: AlarmItem; triggerAtMs: number } | null>(null);
   const firedMinuteKeysRef = useRef<Set<string>>(new Set());
+  const lastDateKeyRef = useRef<string>(getTodayDateKey());
+  const { setSurahsCatalog } = useQuranAudio();
+
+  useEffect(() => {
+    snoozedAlarmRef.current = snoozedAlarm;
+  }, [snoozedAlarm]);
 
   const isOnline = useOnlineStatus();
 
@@ -128,6 +135,7 @@ function AppShell() {
         const json = (await res.json()) as QuranDataset;
         if (active) {
           setQuranData(json);
+          setSurahsCatalog(json.surahs);
           setIsLoadingQuran(false);
         }
       } catch (err) {
@@ -144,19 +152,40 @@ function AppShell() {
 
   // Clock + Real Alarm & Lead-Time Notification Scheduler
   useEffect(() => {
+    const isTimetableCategoryEnabled = (act: TimetableActivity): boolean => {
+      const cats = state.settings.notifications.categories;
+      const t = act.title.toLowerCase();
+      if (t.includes('tahajjud')) return cats.tahajjud;
+      if (t.includes('islamic book') || t.includes('karatun littattafan')) return cats.islamicBooks;
+      if (act.category === 'worship') return cats.prayers;
+      if (act.category === 'quran') return cats.quran;
+      if (act.category === 'lecture' || act.category === 'study' || act.category === 'programming') {
+        return cats.study;
+      }
+      if (act.category === 'video' || act.category === 'social') return cats.videoPosting;
+      return true;
+    };
+
     const interval = window.setInterval(() => {
       const d = new Date();
       setNow(d);
 
       const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       const dateKey = getTodayDateKey(d);
+      if (lastDateKeyRef.current !== dateKey) {
+        firedMinuteKeysRef.current.clear();
+        lastDateKeyRef.current = dateKey;
+      }
+
       const weekday = getWeekdayKey(d);
       const currentMins = d.getHours() * 60 + d.getMinutes();
 
-      // Check snoozed alarm
-      if (snoozedAlarm && Date.now() >= snoozedAlarm.triggerAtMs) {
-        setRingingAlarm(snoozedAlarm.alarm);
-        startAlarmLoop(snoozedAlarm.alarm.sound);
+      // Check snoozed alarm without recreating interval
+      const activeSnooze = snoozedAlarmRef.current;
+      if (activeSnooze && Date.now() >= activeSnooze.triggerAtMs) {
+        setRingingAlarm(activeSnooze.alarm);
+        startAlarmLoop(activeSnooze.alarm.sound);
+        snoozedAlarmRef.current = null;
         setSnoozedAlarm(null);
       }
 
@@ -189,8 +218,10 @@ function AppShell() {
       if (!inQuiet) {
         const todays = state.timetable.filter((a) => a.day === weekday);
         for (const act of todays) {
+          if (!isTimetableCategoryEnabled(act)) continue;
           const startMins = parseTimeToMinutes(act.startTime);
-          if (notif.leadMinutes > 0 && currentMins === startMins - notif.leadMinutes) {
+          const leadTriggerMins = ((startMins - notif.leadMinutes) + 1440) % 1440;
+          if (notif.leadMinutes > 0 && currentMins === leadTriggerMins) {
             const k = `lead:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
@@ -255,7 +286,7 @@ function AppShell() {
     state.settings.notifications,
     state.prayerSettings,
     state.tahajjud,
-    snoozedAlarm,
+    setSurahsCatalog,
   ]);
 
   const dismissRingingAlarm = () => {
@@ -753,6 +784,30 @@ function AppShell() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Active Snoozed Alarm Banner */}
+      {snoozedAlarm && !ringingAlarm && (
+        <div className="fixed top-16 right-4 z-40 rounded-2xl border border-[#15964F] bg-white dark:bg-[#121C16] px-4 py-2.5 shadow-lg flex items-center gap-3 max-w-[calc(100vw-2rem)]">
+          <AlarmClock className="w-4 h-4 text-[#15964F] shrink-0" />
+          <div className="min-w-0 text-xs">
+            <p className="font-semibold text-slate-900 dark:text-white truncate">
+              Snoozed: {snoozedAlarm.alarm.label}
+            </p>
+            <p className="text-slate-500 font-mono-num">
+              Ringing in {Math.max(1, Math.ceil((snoozedAlarm.triggerAtMs - now.getTime()) / 60000))} min
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              snoozedAlarmRef.current = null;
+              setSnoozedAlarm(null);
+            }}
+            className="text-xs font-semibold text-red-600 hover:underline shrink-0 px-1"
+          >
+            Cancel
+          </button>
         </div>
       )}
 

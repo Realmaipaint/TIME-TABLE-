@@ -64,6 +64,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmResetPdf, setConfirmResetPdf] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const dayActivities = useMemo(() => {
     return timetable
@@ -74,6 +75,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const selectedDayMeta = WEEKDAYS.find((w) => w.key === selectedDay)!;
 
   const openCreateModal = () => {
+    setFormError(null);
     setIsCreating(true);
     setEditing({
       id: `custom-${Date.now()}`,
@@ -89,6 +91,11 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.title.trim()) return;
+    if (parseTimeToMinutes(editing.endTime) <= parseTimeToMinutes(editing.startTime)) {
+      setFormError('End time must be later than start time.');
+      return;
+    }
+    setFormError(null);
     onSaveActivity({
       ...editing,
       title: editing.title.trim(),
@@ -325,6 +332,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                       <button
                         onClick={() => {
+                          setFormError(null);
                           setIsCreating(false);
                           setEditing({ ...act });
                         }}
@@ -529,6 +537,10 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 </select>
               </div>
             </div>
+
+            {formError && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400">{formError}</p>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

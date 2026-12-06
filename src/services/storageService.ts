@@ -1,10 +1,11 @@
-import type { AppDataState, DownloadedAudioMeta } from '../types';
+import type { AppDataState, AyahTimestamp, DownloadedAudioMeta } from '../types';
 import { DEFAULT_ALARMS, DEFAULT_TIMETABLE } from '../data/timetableData';
 
 const APP_STORAGE_KEY = 'quran_companion_state_v1';
 const AUDIO_DB_NAME = 'quran_companion_audio_db';
-const AUDIO_DB_VERSION = 1;
+const AUDIO_DB_VERSION = 2;
 const AUDIO_STORE_NAME = 'surah_audio';
+const TIMESTAMPS_STORE_NAME = 'ayah_timestamps';
 
 export const DEFAULT_APP_STATE: AppDataState = {
   timetable: DEFAULT_TIMETABLE,
@@ -72,37 +73,41 @@ export const DEFAULT_APP_STATE: AppDataState = {
   },
 };
 
+export function sanitizeAppState(parsed: Partial<AppDataState>): AppDataState {
+  return {
+    ...DEFAULT_APP_STATE,
+    ...parsed,
+    tahajjud: { ...DEFAULT_APP_STATE.tahajjud, ...(parsed.tahajjud || {}) },
+    prayerSettings: {
+      ...DEFAULT_APP_STATE.prayerSettings,
+      ...(parsed.prayerSettings || {}),
+      manualTimes: {
+        ...DEFAULT_APP_STATE.prayerSettings.manualTimes,
+        ...(parsed.prayerSettings?.manualTimes || {}),
+      },
+    },
+    studyNotes: { ...DEFAULT_APP_STATE.studyNotes, ...(parsed.studyNotes || {}) },
+    settings: {
+      ...DEFAULT_APP_STATE.settings,
+      ...(parsed.settings || {}),
+      notifications: {
+        ...DEFAULT_APP_STATE.settings.notifications,
+        ...(parsed.settings?.notifications || {}),
+        categories: {
+          ...DEFAULT_APP_STATE.settings.notifications.categories,
+          ...(parsed.settings?.notifications?.categories || {}),
+        },
+      },
+    },
+  };
+}
+
 export function loadAppState(): AppDataState {
   try {
     const raw = localStorage.getItem(APP_STORAGE_KEY);
     if (!raw) return DEFAULT_APP_STATE;
     const parsed = JSON.parse(raw) as Partial<AppDataState>;
-    return {
-      ...DEFAULT_APP_STATE,
-      ...parsed,
-      tahajjud: { ...DEFAULT_APP_STATE.tahajjud, ...(parsed.tahajjud || {}) },
-      prayerSettings: {
-        ...DEFAULT_APP_STATE.prayerSettings,
-        ...(parsed.prayerSettings || {}),
-        manualTimes: {
-          ...DEFAULT_APP_STATE.prayerSettings.manualTimes,
-          ...(parsed.prayerSettings?.manualTimes || {}),
-        },
-      },
-      studyNotes: { ...DEFAULT_APP_STATE.studyNotes, ...(parsed.studyNotes || {}) },
-      settings: {
-        ...DEFAULT_APP_STATE.settings,
-        ...(parsed.settings || {}),
-        notifications: {
-          ...DEFAULT_APP_STATE.settings.notifications,
-          ...(parsed.settings?.notifications || {}),
-          categories: {
-            ...DEFAULT_APP_STATE.settings.notifications.categories,
-            ...(parsed.settings?.notifications?.categories || {}),
-          },
-        },
-      },
-    };
+    return sanitizeAppState(parsed);
   } catch {
     return DEFAULT_APP_STATE;
   }
@@ -116,9 +121,15 @@ export function saveAppState(state: AppDataState): void {
   }
 }
 
-// IndexedDB for Offline Recitation Audio Blobs + SHA-256 Metadata
+// IndexedDB for Offline Recitation Audio Blobs, SHA-256 Metadata, and Cached Ayah Timestamps
 interface StoredAudioRecord extends DownloadedAudioMeta {
   blob: Blob;
+}
+
+interface StoredTimestampsRecord {
+  key: string; // `${reciterId}:${surahNumber}`
+  timestamps: AyahTimestamp[];
+  savedAt: string;
 }
 
 function openAudioDB(): Promise<IDBDatabase> {
@@ -128,6 +139,9 @@ function openAudioDB(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) {
         db.createObjectStore(AUDIO_STORE_NAME, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(TIMESTAMPS_STORE_NAME)) {
+        db.createObjectStore(TIMESTAMPS_STORE_NAME, { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -139,6 +153,51 @@ export async function computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function saveSurahTimestamps(
+  reciterId: string,
+  surahNumber: number,
+  timestamps: AyahTimestamp[]
+): Promise<void> {
+  if (timestamps.length === 0) return;
+  try {
+    const db = await openAudioDB();
+    const record: StoredTimestampsRecord = {
+      key: `${reciterId}:${surahNumber}`,
+      timestamps,
+      savedAt: new Date().toISOString(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(TIMESTAMPS_STORE_NAME, 'readwrite');
+      tx.objectStore(TIMESTAMPS_STORE_NAME).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore IndexedDB quota/unavailable errors for cached timestamps
+  }
+}
+
+export async function getSurahTimestamps(
+  reciterId: string,
+  surahNumber: number
+): Promise<AyahTimestamp[] | null> {
+  try {
+    const db = await openAudioDB();
+    const key = `${reciterId}:${surahNumber}`;
+    const result = await new Promise<StoredTimestampsRecord | undefined>((resolve, reject) => {
+      const tx = db.transaction(TIMESTAMPS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(TIMESTAMPS_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result as StoredTimestampsRecord | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return result?.timestamps ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function saveDownloadedSurahAudio(
@@ -255,7 +314,7 @@ export async function exportAudioForBackup(): Promise<
     const buf = await r.blob.arrayBuffer();
     const bytes = new Uint8Array(buf);
     let binary = '';
-    const chunkSize = 0x8000;
+    const chunkSize = 0x2000;
     for (let i = 0; i < bytes.length; i += chunkSize) {
       binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
     }

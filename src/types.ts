@@ -103,6 +103,12 @@ export interface LastReadPosition {
   updatedAt: string;
 }
 
+export interface AyahTimestamp {
+  ayahNumber: number;
+  timestampFromMs: number;
+  timestampToMs: number;
+}
+
 export interface ReciterInfo {
   id: string;
   name: string;
@@ -113,6 +119,9 @@ export interface ReciterInfo {
   sourceAttribution: string;
   availableSurahs: number; // 114
   isDefault?: boolean;
+  quranComId?: number;
+  urlMode?: 'padded3' | 'unpadded';
+  supportsExactTracing?: boolean;
 }
 
 export interface DownloadedAudioMeta {

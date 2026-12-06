@@ -1,13 +1,32 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { RECITERS, getSurahAudioUrl } from '../data/recitersData';
-import type { DownloadedAudioMeta, QuranSurah, ReciterInfo } from '../types';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  RECITERS,
+  fetchSurahAudioMetaAndTimestamps,
+  getSurahAudioUrl,
+} from '../data/recitersData';
+import type {
+  AyahTimestamp,
+  DownloadedAudioMeta,
+  QuranSurah,
+  ReciterInfo,
+} from '../types';
 import {
   computeSha256Hex,
   deleteDownloadedSurahAudio,
   deleteReciterDownloads,
   getDownloadedSurahAudioBlob,
+  getSurahTimestamps,
   listDownloadedAudioMeta,
   saveDownloadedSurahAudio,
+  saveSurahTimestamps,
 } from '../services/storageService';
 
 export interface DownloadTask {
@@ -36,7 +55,8 @@ interface QuranAudioContextValue {
   retryDownload: (key: string) => void;
   deleteSurahDownload: (reciterId: string, surahNumber: number) => Promise<void>;
   clearReciterDownloads: (reciterId: string) => Promise<void>;
-  // Player
+  // Player & Ayah Tracing
+  setSurahsCatalog: (surahs: QuranSurah[]) => void;
   currentTrack: { reciterId: string; surahNumber: number; surahName: string; offline: boolean } | null;
   isPlaying: boolean;
   isLoadingAudio: boolean;
@@ -47,7 +67,15 @@ interface QuranAudioContextValue {
   repeatSurah: boolean;
   sleepTimerMode: SleepTimerMode;
   sleepRemainingSec: number | null;
-  playSurah: (reciterId: string, surahNumber: number, surahName: string) => Promise<void>;
+  tracedAyahNumber: number | null;
+  tracingMode: 'exact' | 'estimated' | null;
+  playSurah: (
+    reciterId: string,
+    surahNumber: number,
+    surahName: string,
+    startAtAyah?: number
+  ) => Promise<void>;
+  seekToAyah: (surahNumber: number, ayahNumber: number) => void;
   togglePlayPause: () => void;
   seekTo: (seconds: number) => void;
   setPlaybackRate: (rate: number) => void;
@@ -60,9 +88,61 @@ interface QuranAudioContextValue {
 
 const QuranAudioContext = createContext<QuranAudioContextValue | null>(null);
 
+function buildEstimatedTimestamps(surah: QuranSurah, durationSec: number): AyahTimestamp[] {
+  if (!surah || surah.ayahs.length === 0 || !Number.isFinite(durationSec) || durationSec <= 0) {
+    return [];
+  }
+  const totalMs = durationSec * 1000;
+  // Basmalah lead-in (~3.5s) on Surahs 2..114 except 9 when total duration permits
+  const hasBasmalahLead = surah.number !== 1 && surah.number !== 9 && durationSec > 12;
+  const leadMs = hasBasmalahLead ? Math.min(3500, totalMs * 0.1) : 0;
+  const recitableMs = Math.max(1000, totalMs - leadMs);
+
+  const weights = surah.ayahs.map((a) => {
+    const lettersOnly = a.text.replace(/[\u064B-\u065F\u0670\uFEFF\s]/g, '').length;
+    return Math.max(4, lettersOnly) + 6; // +6 pause cadence weight per ayah
+  });
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
+
+  let cursor = 0;
+  return surah.ayahs.map((ayah, idx) => {
+    const startMs = idx === 0 ? 0 : cursor;
+    const span = (weights[idx] / totalWeight) * recitableMs + (idx === 0 ? leadMs : 0);
+    const endMs = idx === surah.ayahs.length - 1 ? totalMs : startMs + span;
+    cursor = endMs;
+    return {
+      ayahNumber: ayah.numberInSurah,
+      timestampFromMs: Math.round(startMs),
+      timestampToMs: Math.round(endMs),
+    };
+  });
+}
+
+function findAyahAtMs(timestamps: AyahTimestamp[], ms: number): number | null {
+  if (timestamps.length === 0) return null;
+  if (ms < timestamps[0].timestampFromMs) return timestamps[0].ayahNumber;
+  // Binary search for fast lookup even on Surah Al-Baqarah (286 ayahs)
+  let lo = 0;
+  let hi = timestamps.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const entry = timestamps[mid];
+    if (ms >= entry.timestampFromMs && ms < entry.timestampToMs) {
+      return entry.ayahNumber;
+    }
+    if (ms < entry.timestampFromMs) {
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return timestamps[timestamps.length - 1].ayahNumber;
+}
+
 export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [downloadedMap, setDownloadedMap] = useState<Record<string, DownloadedAudioMeta>>({});
   const [downloadTasks, setDownloadTasks] = useState<Record<string, DownloadTask>>({});
+  const [surahsCatalog, setSurahsCatalog] = useState<QuranSurah[]>([]);
 
   const [currentTrack, setCurrentTrack] = useState<{
     reciterId: string;
@@ -70,6 +150,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     surahName: string;
     offline: boolean;
   } | null>(null);
+  const [activeExactTimestamps, setActiveExactTimestamps] = useState<AyahTimestamp[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -87,6 +168,9 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const tasksRef = useRef<Record<string, DownloadTask>>({});
   const repeatRef = useRef(repeatSurah);
   const sleepModeRef = useRef(sleepTimerMode);
+  const playRequestIdRef = useRef(0);
+  const playbackRateRef = useRef(playbackRate);
+  const surahsRef = useRef<QuranSurah[]>([]);
 
   useEffect(() => {
     tasksRef.current = downloadTasks;
@@ -99,6 +183,14 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     sleepModeRef.current = sleepTimerMode;
   }, [sleepTimerMode]);
+
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
+
+  useEffect(() => {
+    surahsRef.current = surahsCatalog;
+  }, [surahsCatalog]);
 
   const refreshDownloads = useCallback(async () => {
     try {
@@ -124,8 +216,14 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     audioRef.current = audio;
 
     const onTimeUpdate = () => setCurrentTime(audio.currentTime || 0);
-    const onLoadedMeta = () => setDuration(audio.duration || 0);
-    const onPlay = () => setIsPlaying(true);
+    const onLoadedMeta = () => {
+      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    };
+    const onCanPlay = () => setIsLoadingAudio(false);
+    const onPlay = () => {
+      setIsPlaying(true);
+      setIsLoadingAudio(false);
+    };
     const onPause = () => setIsPlaying(false);
     const onEnded = () => {
       if (sleepModeRef.current === 'end_of_surah') {
@@ -149,6 +247,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoadedMeta);
+    audio.addEventListener('canplay', onCanPlay);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('ended', onEnded);
@@ -158,6 +257,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       audio.pause();
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('loadedmetadata', onLoadedMeta);
+      audio.removeEventListener('canplay', onCanPlay);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('ended', onEnded);
@@ -167,6 +267,18 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
   }, []);
+
+  // High-frequency (100ms) sync polling while playing so fast short ayahs trace crisply
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = window.setInterval(() => {
+      const audio = audioRef.current;
+      if (audio && !audio.paused) {
+        setCurrentTime(audio.currentTime || 0);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [isPlaying]);
 
   // Sleep Timer countdown
   useEffect(() => {
@@ -194,7 +306,37 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  // Download Runner
+  // Compute effective Ayah timestamps + currently traced Ayah
+  const { effectiveTimestamps, tracingMode } = useMemo<{
+    effectiveTimestamps: AyahTimestamp[];
+    tracingMode: 'exact' | 'estimated' | null;
+  }>(() => {
+    if (!currentTrack) {
+      return { effectiveTimestamps: [], tracingMode: null };
+    }
+    if (activeExactTimestamps.length > 0) {
+      const lastTsEndSec = activeExactTimestamps[activeExactTimestamps.length - 1].timestampToMs / 1000;
+      const matchesDuration = duration <= 0 || Math.abs(duration - lastTsEndSec) <= 5;
+      if (matchesDuration) {
+        return { effectiveTimestamps: activeExactTimestamps, tracingMode: 'exact' };
+      }
+    }
+    const surah = surahsCatalog.find((s) => s.number === currentTrack.surahNumber);
+    if (surah && duration > 0) {
+      return {
+        effectiveTimestamps: buildEstimatedTimestamps(surah, duration),
+        tracingMode: 'estimated',
+      };
+    }
+    return { effectiveTimestamps: [], tracingMode: null };
+  }, [currentTrack, activeExactTimestamps, duration, surahsCatalog]);
+
+  const tracedAyahNumber = useMemo(() => {
+    if (!currentTrack || effectiveTimestamps.length === 0) return null;
+    return findAyahAtMs(effectiveTimestamps, currentTime * 1000);
+  }, [currentTrack, effectiveTimestamps, currentTime]);
+
+  // Download Runner (downloads MP3 + caches exact timestamps offline)
   const processNextInQueue = useCallback(() => {
     if (activeCountRef.current >= 2) return;
     const queued = Object.values(tasksRef.current).find((t) => t.status === 'queued');
@@ -214,7 +356,16 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     void (async () => {
       try {
-        const url = getSurahAudioUrl(reciter, queued.surahNumber);
+        const metaInfo = await fetchSurahAudioMetaAndTimestamps(
+          reciter,
+          queued.surahNumber,
+          controller.signal
+        );
+        if (metaInfo.timestamps.length > 0) {
+          await saveSurahTimestamps(queued.reciterId, queued.surahNumber, metaInfo.timestamps);
+        }
+
+        const url = metaInfo.audioUrl || getSurahAudioUrl(reciter, queued.surahNumber);
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) {
           throw new Error(`HTTP ${res.status} while downloading audio`);
@@ -302,7 +453,6 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const cur = prev[queued.key];
           if (!cur) return prev;
           if (isAbort && cur.status === 'paused') return prev;
-          if (isAbort && cur.status === 'cancelled' as never) return prev;
           return {
             ...prev,
             [queued.key]: {
@@ -408,102 +558,187 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   }, []);
 
-  const deleteSurahDownload = useCallback(
-    async (reciterId: string, surahNumber: number) => {
-      await deleteDownloadedSurahAudio(reciterId, surahNumber);
-      const key = `${reciterId}:${surahNumber}`;
-      setDownloadedMap((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-      setDownloadTasks((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    },
-    []
-  );
+  const deleteSurahDownload = useCallback(async (reciterId: string, surahNumber: number) => {
+    await deleteDownloadedSurahAudio(reciterId, surahNumber);
+    const key = `${reciterId}:${surahNumber}`;
+    setDownloadedMap((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setDownloadTasks((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
 
-  const clearReciterDownloads = useCallback(
-    async (reciterId: string) => {
-      Object.values(tasksRef.current)
-        .filter((t) => t.reciterId === reciterId)
-        .forEach((t) => controllersRef.current[t.key]?.abort());
+  const clearReciterDownloads = useCallback(async (reciterId: string) => {
+    Object.values(tasksRef.current)
+      .filter((t) => t.reciterId === reciterId)
+      .forEach((t) => controllersRef.current[t.key]?.abort());
 
-      await deleteReciterDownloads(reciterId);
-      setDownloadedMap((prev) => {
-        const next: Record<string, DownloadedAudioMeta> = {};
-        for (const [k, v] of Object.entries(prev)) {
-          if (v.reciterId !== reciterId) next[k] = v;
-        }
-        return next;
-      });
-      setDownloadTasks((prev) => {
-        const next: Record<string, DownloadTask> = {};
-        for (const [k, v] of Object.entries(prev)) {
-          if (v.reciterId !== reciterId) next[k] = v;
-        }
-        return next;
-      });
-    },
-    []
-  );
-
-  const playSurah = useCallback(async (reciterId: string, surahNumber: number, surahName: string) => {
-    const audio = audioRef.current;
-    const reciter = RECITERS.find((r) => r.id === reciterId);
-    if (!audio || !reciter) return;
-
-    setPlayerError(null);
-    setIsLoadingAudio(true);
-
-    try {
-      audio.pause();
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
+    await deleteReciterDownloads(reciterId);
+    setDownloadedMap((prev) => {
+      const next: Record<string, DownloadedAudioMeta> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.reciterId !== reciterId) next[k] = v;
       }
+      return next;
+    });
+    setDownloadTasks((prev) => {
+      const next: Record<string, DownloadTask> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (v.reciterId !== reciterId) next[k] = v;
+      }
+      return next;
+    });
+  }, []);
 
-      const offlineBlob = await getDownloadedSurahAudioBlob(reciterId, surahNumber);
-      let srcUrl: string;
-      let isOfflineSource = false;
+  const playSurah = useCallback(
+    async (
+      reciterId: string,
+      surahNumber: number,
+      surahName: string,
+      startAtAyah?: number
+    ) => {
+      const audio = audioRef.current;
+      const reciter = RECITERS.find((r) => r.id === reciterId);
+      if (!audio || !reciter) return;
 
-      if (offlineBlob) {
-        srcUrl = URL.createObjectURL(offlineBlob);
-        objectUrlRef.current = srcUrl;
-        isOfflineSource = true;
-      } else {
-        if (!navigator.onLine) {
-          setIsLoadingAudio(false);
-          setPlayerError('Offline mode: Please download this Surah first when online.');
+      const reqId = ++playRequestIdRef.current;
+      setPlayerError(null);
+      setIsLoadingAudio(true);
+      setActiveExactTimestamps([]);
+      setCurrentTime(0);
+      setDuration(0);
+
+      try {
+        audio.pause();
+        if (objectUrlRef.current) {
+          URL.revokeObjectURL(objectUrlRef.current);
+          objectUrlRef.current = null;
+        }
+
+        const offlineBlob = await getDownloadedSurahAudioBlob(reciterId, surahNumber);
+        if (reqId !== playRequestIdRef.current) return;
+
+        let timestamps = (await getSurahTimestamps(reciterId, surahNumber)) || [];
+        if (reqId !== playRequestIdRef.current) return;
+
+        let srcUrl = '';
+        let isOfflineSource = false;
+
+        if (offlineBlob) {
+          srcUrl = URL.createObjectURL(offlineBlob);
+          objectUrlRef.current = srcUrl;
+          isOfflineSource = true;
+          // If offline audio lacks cached timestamps and device happens to be online, fetch & cache timestamps
+          if (timestamps.length === 0 && reciter.quranComId && navigator.onLine) {
+            const fetched = await fetchSurahAudioMetaAndTimestamps(reciter, surahNumber);
+            if (reqId !== playRequestIdRef.current) return;
+            if (fetched.timestamps.length > 0) {
+              timestamps = fetched.timestamps;
+              void saveSurahTimestamps(reciterId, surahNumber, timestamps);
+            }
+          }
+        } else {
+          if (!navigator.onLine) {
+            setIsLoadingAudio(false);
+            setPlayerError('Offline mode: Please download this Surah first when online.');
+            return;
+          }
+          if (reciter.quranComId) {
+            const fetched = await fetchSurahAudioMetaAndTimestamps(reciter, surahNumber);
+            if (reqId !== playRequestIdRef.current) return;
+            srcUrl = fetched.audioUrl || getSurahAudioUrl(reciter, surahNumber);
+            if (fetched.timestamps.length > 0) {
+              timestamps = fetched.timestamps;
+              void saveSurahTimestamps(reciterId, surahNumber, timestamps);
+            }
+          } else {
+            srcUrl = getSurahAudioUrl(reciter, surahNumber);
+          }
+        }
+
+        if (reqId !== playRequestIdRef.current) return;
+
+        setActiveExactTimestamps(timestamps);
+        setCurrentTrack({ reciterId, surahNumber, surahName, offline: isOfflineSource });
+        audio.src = srcUrl;
+        audio.playbackRate = playbackRateRef.current;
+
+        const seekTargetIfRequested = () => {
+          if (!startAtAyah || startAtAyah <= 1) return;
+          const exactEntry = timestamps.find((t) => t.ayahNumber === startAtAyah);
+          if (exactEntry) {
+            audio.currentTime = exactEntry.timestampFromMs / 1000;
+            setCurrentTime(audio.currentTime);
+            return;
+          }
+          const surahObj = surahsRef.current.find((s) => s.number === surahNumber);
+          if (surahObj && Number.isFinite(audio.duration) && audio.duration > 0) {
+            const est = buildEstimatedTimestamps(surahObj, audio.duration);
+            const found = est.find((t) => t.ayahNumber === startAtAyah);
+            if (found) {
+              audio.currentTime = found.timestampFromMs / 1000;
+              setCurrentTime(audio.currentTime);
+            }
+          }
+        };
+
+        await audio.play();
+        if (reqId !== playRequestIdRef.current) {
+          audio.pause();
           return;
         }
-        srcUrl = getSurahAudioUrl(reciter, surahNumber);
-      }
+        seekTargetIfRequested();
+        if (startAtAyah && startAtAyah > 1 && (!Number.isFinite(audio.duration) || audio.duration <= 0)) {
+          audio.addEventListener('loadedmetadata', seekTargetIfRequested, { once: true });
+        }
 
-      setCurrentTrack({ reciterId, surahNumber, surahName, offline: isOfflineSource });
-      audio.src = srcUrl;
-      audio.playbackRate = playbackRate;
-      await audio.play();
-      setIsLoadingAudio(false);
+        setIsLoadingAudio(false);
 
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: `Surah ${surahName}`,
-          artist: reciter.name,
-          album: "Al-Qur'an Al-Kareem (Hafs 'an Asim)",
-          artwork: [{ src: `${import.meta.env.BASE_URL}pwa-512x512.png`, sizes: '512x512', type: 'image/png' }],
-        });
-        navigator.mediaSession.setActionHandler('play', () => void audio.play());
-        navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: `Surah ${surahName}`,
+            artist: reciter.name,
+            album: "Al-Qur'an Al-Kareem (Hafs 'an Asim)",
+            artwork: [
+              {
+                src: `${import.meta.env.BASE_URL}pwa-512x512.png`,
+                sizes: '512x512',
+                type: 'image/png',
+              },
+            ],
+          });
+          navigator.mediaSession.setActionHandler('play', () => void audio.play());
+          navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+        }
+      } catch {
+        if (reqId !== playRequestIdRef.current) return;
+        setIsLoadingAudio(false);
+        setPlayerError('Unable to start playback. Check download or network status.');
       }
-    } catch {
-      setIsLoadingAudio(false);
-      setPlayerError('Unable to start playback. Check download or network status.');
-    }
-  }, [playbackRate]);
+    },
+    []
+  );
+
+  const seekToAyah = useCallback(
+    (surahNumber: number, ayahNumber: number) => {
+      const audio = audioRef.current;
+      if (!audio || !currentTrack || currentTrack.surahNumber !== surahNumber) return;
+      const entry = effectiveTimestamps.find((t) => t.ayahNumber === ayahNumber);
+      if (!entry) return;
+      const targetSec = entry.timestampFromMs / 1000;
+      audio.currentTime = Math.max(0, targetSec);
+      setCurrentTime(audio.currentTime);
+      if (audio.paused) {
+        void audio.play();
+      }
+    },
+    [currentTrack, effectiveTimestamps]
+  );
 
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
@@ -554,6 +789,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const closePlayer = useCallback(() => {
+    playRequestIdRef.current++;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = '';
@@ -563,6 +799,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       objectUrlRef.current = null;
     }
     setCurrentTrack(null);
+    setActiveExactTimestamps([]);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -584,6 +821,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         retryDownload,
         deleteSurahDownload,
         clearReciterDownloads,
+        setSurahsCatalog,
         currentTrack,
         isPlaying,
         isLoadingAudio,
@@ -594,7 +832,10 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         repeatSurah,
         sleepTimerMode,
         sleepRemainingSec,
+        tracedAyahNumber,
+        tracingMode,
         playSurah,
+        seekToAyah,
         togglePlayPause,
         seekTo,
         setPlaybackRate,

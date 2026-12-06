@@ -486,7 +486,9 @@ export const VideoSocialPlannerView: React.FC<VideoSocialPlannerViewProps> = ({
 
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                 <p className="text-[11px] text-slate-500 mb-1.5">
-                  Posted Accounts ({vid.postedAccounts.length}/{socialAccounts.length})
+                  Posted Accounts (
+                  {vid.postedAccounts.filter((a) => socialAccounts.includes(a)).length}/
+                  {socialAccounts.length})
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {socialAccounts.map((acc) => {

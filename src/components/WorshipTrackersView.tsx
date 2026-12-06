@@ -421,7 +421,10 @@ export const PrayerQuranTrackerView: React.FC<PrayerQuranTrackerViewProps> = ({
                 min={0}
                 value={currentLog.quranPages}
                 onChange={(e) =>
-                  onUpdateLog({ ...currentLog, quranPages: Math.max(0, Number(e.target.value)) })
+                  onUpdateLog({
+                    ...currentLog,
+                    quranPages: Math.max(0, Number(e.target.value) || 0),
+                  })
                 }
                 className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-mono-num"
               />
@@ -433,7 +436,10 @@ export const PrayerQuranTrackerView: React.FC<PrayerQuranTrackerViewProps> = ({
                 min={0}
                 value={currentLog.quranMinutes}
                 onChange={(e) =>
-                  onUpdateLog({ ...currentLog, quranMinutes: Math.max(0, Number(e.target.value)) })
+                  onUpdateLog({
+                    ...currentLog,
+                    quranMinutes: Math.max(0, Number(e.target.value) || 0),
+                  })
                 }
                 className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-mono-num"
               />

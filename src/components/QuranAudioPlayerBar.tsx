@@ -33,6 +33,7 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
     repeatSurah,
     sleepTimerMode,
     sleepRemainingSec,
+    tracedAyahNumber,
     togglePlayPause,
     seekTo,
     setPlaybackRate,
@@ -73,7 +74,7 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => setRepeatSurah(!repeatSurah)}
                 className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-medium border ${
@@ -139,6 +140,7 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
               {currentTrack.surahNumber}. {currentTrack.surahName}
+              {tracedAyahNumber ? ` · Ayah ${tracedAyahNumber}` : ''}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {reciter?.name} · {currentTrack.offline ? 'Offline Storage' : 'Online Stream'}

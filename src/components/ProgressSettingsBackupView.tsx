@@ -14,6 +14,7 @@ import { useQuranAudio } from '../context/QuranAudioContext';
 import {
   exportAudioForBackup,
   restoreAudioFromBackup,
+  sanitizeAppState,
 } from '../services/storageService';
 import type { AlarmSoundId, AppDataState, AppSettings } from '../types';
 import {
@@ -277,11 +278,11 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
         appState?: AppDataState;
         audioItems?: { reciterId: string; surahNumber: number; sha256: string; base64: string }[];
       };
-      if (!parsed.appState || !parsed.appState.timetable) {
+      if (!parsed.appState || !Array.isArray(parsed.appState.timetable)) {
         setBackupStatus('Invalid backup file format.');
         return;
       }
-      onRestoreFullState(parsed.appState);
+      onRestoreFullState(sanitizeAppState(parsed.appState));
       let audioRestored = 0;
       if (parsed.audioItems && parsed.audioItems.length > 0) {
         audioRestored = await restoreAudioFromBackup(parsed.audioItems);
@@ -317,12 +318,12 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             App & Reader Preferences
           </h2>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">Appearance</p>
               <p className="text-xs text-slate-500">Light or Dark theme</p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
               <button
                 onClick={() => onUpdateSettings({ ...state.settings, appearance: 'light' })}
                 className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg text-xs font-semibold ${
@@ -348,12 +349,12 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">Time Format</p>
               <p className="text-xs text-slate-500">Used on clocks, alarms & timetable</p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
               {(['12h', '24h'] as const).map((fmt) => (
                 <button
                   key={fmt}
