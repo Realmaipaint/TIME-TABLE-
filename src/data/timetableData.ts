@@ -1,0 +1,191 @@
+import type { AlarmItem, TimetableActivity, WeekdayKey } from '../types';
+
+export const WEEKDAYS: { key: WeekdayKey; short: string; label: string; hausa: string; theme: string }[] = [
+  { key: 'monday', short: 'Mon', label: 'Monday', hausa: 'Litinin', theme: 'Lecture da Revision Course 1' },
+  { key: 'tuesday', short: 'Tue', label: 'Tuesday', hausa: 'Talata', theme: 'Tahajjud, Lecture da Revision Course 2' },
+  { key: 'wednesday', short: 'Wed', label: 'Wednesday', hausa: 'Laraba', theme: 'Ranar aiki (Work)' },
+  { key: 'thursday', short: 'Thu', label: 'Thursday', hausa: 'Alhamis', theme: 'Ranar aiki (Work)' },
+  { key: 'friday', short: 'Fri', label: 'Friday', hausa: "Juma'a", theme: 'Lecture da Video Creation' },
+  { key: 'saturday', short: 'Sat', label: 'Saturday', hausa: 'Asabar', theme: 'Islamic Books da Creativity' },
+  { key: 'sunday', short: 'Sun', label: 'Sunday', hausa: 'Lahadi', theme: 'Islamic Books da Ranar aiki' },
+];
+
+export const PDF_KNOWN_CONSTRAINTS = [
+  { label: 'Wake-up Target (Tashi daga barci)', value: '5:00 AM daily' },
+  { label: 'Bedtime Target (Lokacin kwanciya)', value: '11:00 PM daily (9:00–9:30 PM before Tahajjud)' },
+  { label: 'Work Schedule (Aikin waje)', value: 'Wednesday, Thursday & Sunday · 10:00 AM – 9:00 PM' },
+  { label: 'University Lectures', value: 'Monday, Tuesday & Friday (COM 221, 223, 224, 225, 226)' },
+  { label: 'Tahajjud (3x Weekly)', value: 'Tuesday, Friday & Saturday · 3:00 AM (Configurable)' },
+  { label: 'Islamic Books (Littattafan Musulunci)', value: 'Saturday & Sunday · 7:00 AM' },
+];
+
+export const DEFAULT_TIMETABLE: TimetableActivity[] = [
+  // MONDAY — Litinin (Lecture da Revision Course 1)
+  { id: 'mon-1', day: 'monday', startTime: '05:00', endTime: '07:00', title: "Asuba, Alƙur'ani, addu'o'i da Programming", subtitle: 'Fajr, Qur’an, Adhkar & Programming', category: 'quran', isDefault: true },
+  { id: 'mon-2', day: 'monday', startTime: '07:00', endTime: '08:00', title: 'Breakfast da shirin makaranta', subtitle: 'Breakfast & school preparation', category: 'rest', isDefault: true },
+  { id: 'mon-3', day: 'monday', startTime: '08:00', endTime: '12:00', title: 'Lectures: COM 225 (8–10 AM) da COM 223 (10 AM–12 PM)', subtitle: 'University lectures', category: 'lecture', isDefault: true },
+  { id: 'mon-4', day: 'monday', startTime: '12:00', endTime: '14:00', title: 'Azahar, abinci da hutu', subtitle: 'Dhuhr, lunch & rest', category: 'worship', isDefault: true },
+  { id: 'mon-5', day: 'monday', startTime: '14:00', endTime: '15:00', title: 'Revision Course 1', subtitle: 'Course 1 review (COM 225 / COM 223)', category: 'study', isDefault: true },
+  { id: 'mon-6', day: 'monday', startTime: '15:00', endTime: '16:00', title: "La'asar da ɗan hutu", subtitle: 'Asr prayer & short break', category: 'worship', isDefault: true },
+  { id: 'mon-7', day: 'monday', startTime: '16:00', endTime: '17:30', title: 'Ƙirƙirar bidiyo', subtitle: 'Video creation', category: 'video', isDefault: true },
+  { id: 'mon-8', day: 'monday', startTime: '17:30', endTime: '19:00', title: "Magariba da Alƙur'ani bisa lokacin Azan", subtitle: 'Maghrib & Qur’an recitation', category: 'quran', isDefault: true },
+  { id: 'mon-9', day: 'monday', startTime: '19:00', endTime: '21:00', title: "Editing da shirya posting; Isha'i da abinci a lokacinsu", subtitle: 'Video editing, posting prep, Isha & dinner', category: 'video', isDefault: true },
+  { id: 'mon-10', day: 'monday', startTime: '21:00', endTime: '23:00', title: 'WhatsApp, shirya gobe, hutu da barci', subtitle: 'WhatsApp, next-day prep, rest & sleep', category: 'social', isDefault: true },
+
+  // TUESDAY — Talata (Tahajjud, Lecture da Revision Course 2)
+  { id: 'tue-1', day: 'tuesday', startTime: '03:00', endTime: '04:00', title: "Tahajjud da addu'a", subtitle: 'Night prayer & supplication', category: 'worship', isDefault: true },
+  { id: 'tue-2', day: 'tuesday', startTime: '04:00', endTime: '06:30', title: 'Ƙara barci idan akwai dama; yi Asuba a lokacinta', subtitle: 'Rest if possible; Fajr at Azan time', category: 'worship', isDefault: true },
+  { id: 'tue-3', day: 'tuesday', startTime: '06:30', endTime: '08:00', title: 'Breakfast da shirin makaranta', subtitle: 'Breakfast & school preparation', category: 'rest', isDefault: true },
+  { id: 'tue-4', day: 'tuesday', startTime: '08:00', endTime: '11:00', title: 'Lectures: COM 221 (8–10 AM) da COM 226 (10–11 AM)', subtitle: 'University lectures', category: 'lecture', isDefault: true },
+  { id: 'tue-5', day: 'tuesday', startTime: '11:00', endTime: '13:00', title: 'Hutu, Azahar a lokacinta da abinci', subtitle: 'Break, Dhuhr at Azan time & lunch', category: 'worship', isDefault: true },
+  { id: 'tue-6', day: 'tuesday', startTime: '13:00', endTime: '14:00', title: 'Revision Course 2', subtitle: 'Course 2 review (COM 221 / COM 226)', category: 'study', isDefault: true },
+  { id: 'tue-7', day: 'tuesday', startTime: '14:00', endTime: '15:00', title: 'Karatun topics a applications', subtitle: 'Learning topics via mobile apps', category: 'study', isDefault: true },
+  { id: 'tue-8', day: 'tuesday', startTime: '15:00', endTime: '16:00', title: "La'asar da hutu", subtitle: 'Asr prayer & rest', category: 'worship', isDefault: true },
+  { id: 'tue-9', day: 'tuesday', startTime: '16:00', endTime: '17:30', title: 'Programming practice', subtitle: 'Coding & practice session', category: 'programming', isDefault: true },
+  { id: 'tue-10', day: 'tuesday', startTime: '17:30', endTime: '19:00', title: "Magariba da Alƙur'ani", subtitle: 'Maghrib & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'tue-11', day: 'tuesday', startTime: '19:00', endTime: '21:00', title: "Posting, Isha'i da abinci", subtitle: 'Social posting, Isha & dinner', category: 'social', isDefault: true },
+  { id: 'tue-12', day: 'tuesday', startTime: '21:00', endTime: '23:00', title: 'WhatsApp kaɗan, shiri da barci', subtitle: 'Brief WhatsApp, wind down & sleep', category: 'rest', isDefault: true },
+
+  // WEDNESDAY — Laraba (Ranar aiki)
+  { id: 'wed-1', day: 'wednesday', startTime: '05:00', endTime: '06:00', title: "Asuba a lokacinta da Alƙur'ani", subtitle: 'Fajr & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'wed-2', day: 'wednesday', startTime: '06:00', endTime: '07:00', title: 'Programming ko karatun topic na app', subtitle: 'Programming or mobile app topic study', category: 'programming', isDefault: true },
+  { id: 'wed-3', day: 'wednesday', startTime: '07:00', endTime: '09:00', title: 'Breakfast da shirin zuwa aiki', subtitle: 'Breakfast & commute prep', category: 'rest', isDefault: true },
+  { id: 'wed-4', day: 'wednesday', startTime: '10:00', endTime: '12:00', title: 'Aiki', subtitle: 'Work shift (Part 1)', category: 'work', isDefault: true },
+  { id: 'wed-5', day: 'wednesday', startTime: '12:00', endTime: '13:00', title: 'Azahar da abinci a lokacinsu', subtitle: 'Dhuhr prayer & lunch break', category: 'worship', isDefault: true },
+  { id: 'wed-6', day: 'wednesday', startTime: '13:00', endTime: '15:00', title: 'Aiki', subtitle: 'Work shift (Part 2)', category: 'work', isDefault: true },
+  { id: 'wed-7', day: 'wednesday', startTime: '15:00', endTime: '16:00', title: "La'asar a lokacinta", subtitle: 'Asr prayer break', category: 'worship', isDefault: true },
+  { id: 'wed-8', day: 'wednesday', startTime: '16:00', endTime: '18:00', title: 'Aiki', subtitle: 'Work shift (Part 3)', category: 'work', isDefault: true },
+  { id: 'wed-9', day: 'wednesday', startTime: '18:00', endTime: '19:00', title: 'Magariba a lokacinta', subtitle: 'Maghrib prayer break', category: 'worship', isDefault: true },
+  { id: 'wed-10', day: 'wednesday', startTime: '19:00', endTime: '21:00', title: 'Aiki', subtitle: 'Work shift (Closing)', category: 'work', isDefault: true },
+  { id: 'wed-11', day: 'wednesday', startTime: '21:00', endTime: '23:00', title: "Komawa gida, Isha'i a lokacinta, WhatsApp kaɗan da barci", subtitle: 'Return home, Isha, brief WhatsApp & sleep', category: 'rest', isDefault: true },
+
+  // THURSDAY — Alhamis (Ranar aiki)
+  { id: 'thu-1', day: 'thursday', startTime: '05:00', endTime: '06:00', title: "Asuba a lokacinta da Alƙur'ani", subtitle: 'Fajr & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'thu-2', day: 'thursday', startTime: '06:00', endTime: '07:00', title: 'Karatun topics a applications', subtitle: 'Mobile app learning session', category: 'study', isDefault: true },
+  { id: 'thu-3', day: 'thursday', startTime: '07:00', endTime: '09:00', title: 'Breakfast da shirin zuwa aiki', subtitle: 'Breakfast & commute prep', category: 'rest', isDefault: true },
+  { id: 'thu-4', day: 'thursday', startTime: '10:00', endTime: '12:00', title: 'Aiki', subtitle: 'Work shift (Part 1)', category: 'work', isDefault: true },
+  { id: 'thu-5', day: 'thursday', startTime: '12:00', endTime: '13:00', title: 'Azahar da abinci a lokacinsu', subtitle: 'Dhuhr prayer & lunch break', category: 'worship', isDefault: true },
+  { id: 'thu-6', day: 'thursday', startTime: '13:00', endTime: '15:00', title: 'Aiki', subtitle: 'Work shift (Part 2)', category: 'work', isDefault: true },
+  { id: 'thu-7', day: 'thursday', startTime: '15:00', endTime: '16:00', title: "La'asar a lokacinta", subtitle: 'Asr prayer break', category: 'worship', isDefault: true },
+  { id: 'thu-8', day: 'thursday', startTime: '16:00', endTime: '18:00', title: 'Aiki', subtitle: 'Work shift (Part 3)', category: 'work', isDefault: true },
+  { id: 'thu-9', day: 'thursday', startTime: '18:00', endTime: '19:00', title: 'Magariba a lokacinta', subtitle: 'Maghrib prayer break', category: 'worship', isDefault: true },
+  { id: 'thu-10', day: 'thursday', startTime: '19:00', endTime: '21:00', title: 'Aiki', subtitle: 'Work shift (Closing)', category: 'work', isDefault: true },
+  { id: 'thu-11', day: 'thursday', startTime: '21:00', endTime: '23:00', title: "Komawa gida, Isha'i a lokacinta, WhatsApp kaɗan da barci", subtitle: 'Return home, Isha, brief WhatsApp & sleep', category: 'rest', isDefault: true },
+
+  // FRIDAY — Juma'a (Lecture da Video Creation)
+  { id: 'fri-1', day: 'friday', startTime: '03:00', endTime: '04:00', title: "Tahajjud da addu'a", subtitle: 'Night prayer & supplication', category: 'worship', isDefault: true },
+  { id: 'fri-2', day: 'friday', startTime: '04:00', endTime: '06:30', title: 'Ƙara barci idan akwai dama; yi Asuba a lokacinta', subtitle: 'Rest if possible; Fajr at Azan time', category: 'worship', isDefault: true },
+  { id: 'fri-3', day: 'friday', startTime: '06:30', endTime: '09:30', title: 'Breakfast, shirin makaranta da duba darasi', subtitle: 'Breakfast, school prep & lesson review', category: 'study', isDefault: true },
+  { id: 'fri-4', day: 'friday', startTime: '10:00', endTime: '12:00', title: 'Lecture: COM 224', subtitle: 'University lecture', category: 'lecture', isDefault: true },
+  { id: 'fri-5', day: 'friday', startTime: '12:00', endTime: '14:00', title: "Sallar Juma'a/Azahar bisa tsarin masallaci da lokacinta, abinci da hutu", subtitle: 'Jumu’ah / Dhuhr prayer, lunch & rest', category: 'worship', isDefault: true },
+  { id: 'fri-6', day: 'friday', startTime: '14:00', endTime: '15:00', title: 'Programming practice', subtitle: 'Coding & exercises', category: 'programming', isDefault: true },
+  { id: 'fri-7', day: 'friday', startTime: '15:00', endTime: '16:00', title: "La'asar da hutu", subtitle: 'Asr prayer & rest', category: 'worship', isDefault: true },
+  { id: 'fri-8', day: 'friday', startTime: '16:00', endTime: '17:30', title: 'Ƙirƙirar bidiyo', subtitle: 'Video creation', category: 'video', isDefault: true },
+  { id: 'fri-9', day: 'friday', startTime: '17:30', endTime: '19:00', title: "Magariba da Alƙur'ani", subtitle: 'Maghrib & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'fri-10', day: 'friday', startTime: '19:00', endTime: '21:00', title: "Editing, posting da Isha'i a lokacinta", subtitle: 'Editing, posting & Isha prayer', category: 'video', isDefault: true },
+  { id: 'fri-11', day: 'friday', startTime: '21:00', endTime: '23:00', title: 'WhatsApp, hutu da barci', subtitle: 'WhatsApp, rest & sleep', category: 'rest', isDefault: true },
+
+  // SATURDAY — Asabar (Islamic Books da Creativity)
+  { id: 'sat-1', day: 'saturday', startTime: '03:00', endTime: '04:00', title: "Tahajjud da addu'a", subtitle: 'Night prayer & supplication (3rd weekly session)', category: 'worship', isDefault: true },
+  { id: 'sat-2', day: 'saturday', startTime: '05:00', endTime: '06:00', title: "Asuba a lokacinta da Alƙur'ani", subtitle: 'Fajr & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'sat-3', day: 'saturday', startTime: '06:00', endTime: '07:00', title: 'Adhkar da shiri', subtitle: 'Morning Adhkar & prep', category: 'worship', isDefault: true },
+  { id: 'sat-4', day: 'saturday', startTime: '07:00', endTime: '08:00', title: 'Karatun littattafan Musulunci', subtitle: 'Islamic book reading', category: 'study', isDefault: true },
+  { id: 'sat-5', day: 'saturday', startTime: '08:00', endTime: '09:00', title: 'Breakfast', subtitle: 'Morning meal', category: 'rest', isDefault: true },
+  { id: 'sat-6', day: 'saturday', startTime: '09:00', endTime: '10:30', title: 'Programming', subtitle: 'Focused programming session', category: 'programming', isDefault: true },
+  { id: 'sat-7', day: 'saturday', startTime: '10:30', endTime: '12:00', title: 'Ƙirƙirar bidiyo', subtitle: 'Video creation', category: 'video', isDefault: true },
+  { id: 'sat-8', day: 'saturday', startTime: '12:00', endTime: '14:00', title: 'Azahar, abinci da hutu', subtitle: 'Dhuhr, lunch & rest', category: 'worship', isDefault: true },
+  { id: 'sat-9', day: 'saturday', startTime: '14:00', endTime: '15:00', title: 'Karatun topics a applications', subtitle: 'Mobile app learning topics', category: 'study', isDefault: true },
+  { id: 'sat-10', day: 'saturday', startTime: '15:00', endTime: '16:00', title: "La'asar da hutu", subtitle: 'Asr prayer & rest', category: 'worship', isDefault: true },
+  { id: 'sat-11', day: 'saturday', startTime: '16:00', endTime: '17:30', title: 'Video editing', subtitle: 'Editing recorded clips', category: 'video', isDefault: true },
+  { id: 'sat-12', day: 'saturday', startTime: '17:30', endTime: '19:00', title: "Magariba da Alƙur'ani", subtitle: 'Maghrib & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'sat-13', day: 'saturday', startTime: '19:00', endTime: '21:00', title: "Posting, Isha'i da abinci", subtitle: 'Social posting, Isha & dinner', category: 'social', isDefault: true },
+  { id: 'sat-14', day: 'saturday', startTime: '21:00', endTime: '23:00', title: 'Duba ci gaban mako, shirya mako mai zuwa da barci', subtitle: 'Weekly review, next week planning & sleep', category: 'rest', isDefault: true },
+
+  // SUNDAY — Lahadi (Islamic Books da Ranar aiki)
+  { id: 'sun-1', day: 'sunday', startTime: '05:00', endTime: '06:00', title: "Asuba a lokacinta da Alƙur'ani", subtitle: 'Fajr & Qur’an reading', category: 'quran', isDefault: true },
+  { id: 'sun-2', day: 'sunday', startTime: '06:00', endTime: '07:00', title: 'Adhkar da shiri', subtitle: 'Morning Adhkar & prep', category: 'worship', isDefault: true },
+  { id: 'sun-3', day: 'sunday', startTime: '07:00', endTime: '08:00', title: 'Karatun littattafan Musulunci', subtitle: 'Islamic book reading', category: 'study', isDefault: true },
+  { id: 'sun-4', day: 'sunday', startTime: '08:00', endTime: '09:00', title: 'Breakfast', subtitle: 'Morning meal', category: 'rest', isDefault: true },
+  { id: 'sun-5', day: 'sunday', startTime: '09:00', endTime: '10:00', title: 'Shirin zuwa aiki', subtitle: 'Prepare for work', category: 'rest', isDefault: true },
+  { id: 'sun-6', day: 'sunday', startTime: '10:00', endTime: '12:00', title: 'Aiki', subtitle: 'Work shift (Part 1)', category: 'work', isDefault: true },
+  { id: 'sun-7', day: 'sunday', startTime: '12:00', endTime: '13:00', title: 'Azahar da abinci a lokacinsu', subtitle: 'Dhuhr prayer & lunch break', category: 'worship', isDefault: true },
+  { id: 'sun-8', day: 'sunday', startTime: '13:00', endTime: '15:00', title: 'Aiki', subtitle: 'Work shift (Part 2)', category: 'work', isDefault: true },
+  { id: 'sun-9', day: 'sunday', startTime: '15:00', endTime: '16:00', title: "La'asar a lokacinta", subtitle: 'Asr prayer break', category: 'worship', isDefault: true },
+  { id: 'sun-10', day: 'sunday', startTime: '16:00', endTime: '18:00', title: 'Aiki', subtitle: 'Work shift (Part 3)', category: 'work', isDefault: true },
+  { id: 'sun-11', day: 'sunday', startTime: '18:00', endTime: '19:00', title: 'Magariba a lokacinta', subtitle: 'Maghrib prayer break', category: 'worship', isDefault: true },
+  { id: 'sun-12', day: 'sunday', startTime: '19:00', endTime: '21:00', title: 'Aiki', subtitle: 'Work shift (Closing)', category: 'work', isDefault: true },
+  { id: 'sun-13', day: 'sunday', startTime: '21:00', endTime: '23:00', title: "Komawa gida, Isha'i a lokacinta, WhatsApp kaɗan da barci", subtitle: 'Return home, Isha, brief WhatsApp & sleep', category: 'rest', isDefault: true },
+];
+
+export const WEEKLY_CHECKLIST_ITEMS: { id: string; hausa: string; english: string }[] = [
+  { id: 'chk-prayers', hausa: 'Na kiyaye salloli biyar a kan lokaci.', english: 'Observed all five daily prayers on time.' },
+  { id: 'chk-quran', hausa: "Na karanta Alƙur'ani a kullum.", english: "Read Al-Qur'an daily." },
+  { id: 'chk-tahajjud', hausa: 'Na yi Tahajjud sau uku.', english: 'Completed Tahajjud three times.' },
+  { id: 'chk-course1', hausa: 'Na yi revision na Course 1.', english: 'Completed Course 1 revision (COM 225 / 223).' },
+  { id: 'chk-course2', hausa: 'Na yi revision na Course 2.', english: 'Completed Course 2 revision (COM 221 / 226).' },
+  { id: 'chk-programming', hausa: 'Na yi programming practice aƙalla sau huɗu.', english: 'Practiced programming at least 4 times.' },
+  { id: 'chk-apptopics', hausa: 'Na karanta topics a applications.', english: 'Studied learning topics in mobile apps.' },
+  { id: 'chk-video', hausa: 'Na ƙirƙiri ko na shirya bidiyo.', english: 'Created or edited video content.' },
+  { id: 'chk-posting', hausa: 'Na yi posting a social media accounts dina.', english: 'Posted across social media accounts.' },
+  { id: 'chk-whatsapp', hausa: 'Na duba WhatsApp cikin ƙayyadadden lokaci.', english: 'Checked WhatsApp within scheduled window.' },
+  { id: 'chk-islamicbooks', hausa: 'Na karanta littattafan Musulunci Asabar da Lahadi da 7:00 AM.', english: 'Read Islamic books Sat & Sun at 7:00 AM.' },
+  { id: 'chk-rest', hausa: 'Na ba jikina isasshen hutu.', english: 'Got sufficient rest and sleep.' },
+];
+
+export const SCHEDULE_PRINCIPLES: { id: number; hausa: string; english: string }[] = [
+  { id: 1, hausa: 'Ka yi amfani da jadawalin a matsayin jagora, ba abin da zai sa ka ji laifi idan wani abu ya canza ba.', english: 'Use the timetable as a supportive guide, not a source of guilt when life shifts.' },
+  { id: 2, hausa: 'Lokacin sallah yana da fifiko; ka dakatar da duk wani aiki idan lokacin sallah ya shiga.', english: 'Prayer time takes top priority; pause any task when the Azan enters.' },
+  { id: 3, hausa: 'A ranakun aiki, kada ka tilasta wa kanka dogon karatu ko video editing bayan dawowa gida. Ka fifita ibada, abinci da barci.', english: 'On workdays (Wed/Thu/Sun), do not force heavy study or editing after returning home. Prioritize worship, dinner, and sleep.' },
+  { id: 4, hausa: 'Ka rage yawan shiga social media ba tare da manufa ba. Ka shiga domin ƙirƙira, posting da amsa saƙonni.', english: 'Minimize aimless social scrolling; enter purposefully for creating, posting, and replying.' },
+  { id: 5, hausa: 'Ka tattara aikin video: ƙirƙira da editing a lokaci guda, sannan ka tsara posting a accounts daban-daban.', english: 'Batch video work: film and edit together, then distribute one post across accounts.' },
+  { id: 6, hausa: 'Idan lecture ko aiki ya canza, ka matsar da aikin da bai kammala ba zuwa wani lokaci mai sauƙi.', english: 'If a lecture or shift changes, reschedule unfinished items to an easier slot.' },
+  { id: 7, hausa: 'Ka duba jadawalin a ƙarshen mako: me ya yiwu, me bai yiwu ba, kuma me ya kamata a gyara?', english: 'Review your week at the end: what worked, what did not, and what should be adjusted?' },
+];
+
+export const DEFAULT_ALARMS: AlarmItem[] = [
+  {
+    id: 'alm-tahajjud',
+    label: "Tahajjud & Addu'a",
+    time: '03:00',
+    days: ['tuesday', 'friday', 'saturday'],
+    enabled: true,
+    sound: 'tahajjud_bell',
+    category: 'tahajjud',
+  },
+  {
+    id: 'alm-wakeup',
+    label: 'Wake Up & Asuba (Fajr)',
+    time: '05:00',
+    days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+    enabled: true,
+    sound: 'fajr_chime',
+    category: 'prayer',
+  },
+  {
+    id: 'alm-islamic-books',
+    label: 'Islamic Books Reading (Littattafan Musulunci)',
+    time: '07:00',
+    days: ['saturday', 'sunday'],
+    enabled: true,
+    sound: 'classic_tone',
+    category: 'study',
+  },
+  {
+    id: 'alm-work',
+    label: 'Work Shift Begins (Aiki)',
+    time: '10:00',
+    days: ['wednesday', 'thursday', 'sunday'],
+    enabled: true,
+    sound: 'classic_tone',
+    category: 'work',
+  },
+  {
+    id: 'alm-bedtime',
+    label: 'Bedtime Target (Lokacin Kwanciya)',
+    time: '23:00',
+    days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+    enabled: true,
+    sound: 'soft_pulse',
+    category: 'general',
+  },
+];
