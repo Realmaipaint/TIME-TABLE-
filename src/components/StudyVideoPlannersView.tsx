@@ -148,7 +148,7 @@ export const StudyTrackerView: React.FC<StudyTrackerViewProps> = ({
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 aria-label="Duration in minutes"
-                className="w-24 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-mono-num"
+                className="w-full sm:w-24 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm font-mono-num"
               />
               <button
                 type="submit"

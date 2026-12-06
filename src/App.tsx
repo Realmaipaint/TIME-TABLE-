@@ -29,9 +29,11 @@ import { QuranAudioProvider } from './context/QuranAudioContext';
 import { DEFAULT_TIMETABLE } from './data/timetableData';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
+  playAlarmSoundOnce,
   sendLocalBrowserNotification,
   startAlarmLoop,
   stopAlarmLoop,
+  unlockAlarmAudio,
 } from './services/alarmAudioService';
 import {
   DEFAULT_APP_STATE,
@@ -96,6 +98,19 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', state.settings.appearance === 'dark');
   }, [state.settings.appearance]);
+
+  // Unlock Web Audio API on first user tap/click so scheduled alarms play reliably on mobile
+  useEffect(() => {
+    const onFirstGesture = () => {
+      unlockAlarmAudio();
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    window.addEventListener('keydown', onFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+  }, []);
 
   // Brief branded splash
   useEffect(() => {
@@ -163,7 +178,9 @@ function AppShell() {
             firedMinuteKeysRef.current.add(fireKey);
             setRingingAlarm(alm);
             startAlarmLoop(alm.sound);
-            sendLocalBrowserNotification(`Alarm: ${alm.label}`, `Scheduled for ${alm.time}`);
+            void sendLocalBrowserNotification(`Alarm: ${alm.label}`, `Scheduled for ${alm.time}`, {
+              isAlarm: true,
+            });
           }
         }
       }
@@ -177,7 +194,8 @@ function AppShell() {
             const k = `lead:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
-              sendLocalBrowserNotification(
+              if (notif.soundEnabled) playAlarmSoundOnce('soft_pulse');
+              void sendLocalBrowserNotification(
                 `Upcoming in ${notif.leadMinutes} min`,
                 act.title
               );
@@ -187,15 +205,58 @@ function AppShell() {
             const k = `start:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
-              sendLocalBrowserNotification('Activity Starting Now', act.title);
+              if (notif.soundEnabled) playAlarmSoundOnce('soft_pulse');
+              void sendLocalBrowserNotification('Activity Starting Now', act.title);
             }
+          }
+        }
+
+        // Configured Prayer time reminders
+        if (state.prayerSettings.remindersEnabled && notif.categories.prayers) {
+          for (const [prayerName, pTime] of Object.entries(state.prayerSettings.manualTimes)) {
+            if (pTime && pTime === hhmm) {
+              const k = `prayer:${dateKey}:${hhmm}:${prayerName}`;
+              if (!firedMinuteKeysRef.current.has(k)) {
+                firedMinuteKeysRef.current.add(k);
+                if (notif.soundEnabled) playAlarmSoundOnce('fajr_chime');
+                void sendLocalBrowserNotification(
+                  `Prayer Time: ${prayerName}`,
+                  `Configured local Azan time (${pTime}) has entered.`
+                );
+              }
+            }
+          }
+        }
+
+        // Configured Tahajjud reminder
+        if (
+          state.tahajjud.reminderEnabled &&
+          notif.categories.tahajjud &&
+          state.tahajjud.configuredDays.includes(weekday) &&
+          state.tahajjud.targetTime === hhmm
+        ) {
+          const k = `tahajjud:${dateKey}:${hhmm}`;
+          if (!firedMinuteKeysRef.current.has(k)) {
+            firedMinuteKeysRef.current.add(k);
+            if (notif.soundEnabled) playAlarmSoundOnce('tahajjud_bell');
+            void sendLocalBrowserNotification(
+              'Tahajjud Reminder',
+              `Time for Tahajjud & Addu'a (${state.tahajjud.targetTime}).`
+            );
           }
         }
       }
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [state.alarms, state.timetable, state.settings.notifications, snoozedAlarm]);
+  }, [
+    state.alarms,
+    state.timetable,
+    state.settings.notifications,
+    state.prayerSettings,
+    state.tahajjud,
+    snoozedAlarm,
+  ]);
 
   const dismissRingingAlarm = () => {
     stopAlarmLoop();
@@ -408,7 +469,7 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAF9] dark:bg-[#0B120E] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex overflow-x-hidden bg-[#F8FAF9] dark:bg-[#0B120E] text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] z-30">
         <div className="h-16 px-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">

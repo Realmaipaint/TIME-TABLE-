@@ -48,9 +48,9 @@ export const QuranAudioPlayerBar: React.FC<QuranAudioPlayerBarProps> = ({ surahs
   const reciter = RECITERS.find((r) => r.id === currentTrack.reciterId);
 
   return (
-    <div className="fixed bottom-16 md:bottom-0 left-0 right-0 md:left-64 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#121C16]/95 backdrop-blur-md">
+    <div className="fixed bottom-16 md:bottom-0 left-0 right-0 md:left-64 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#121C16]/95 backdrop-blur-md overflow-x-hidden">
       {expanded && (
-        <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 space-y-3">
+        <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800 space-y-3 max-h-[55vh] overflow-y-auto">
           {playerError && (
             <p className="text-xs text-red-600 dark:text-red-400">{playerError}</p>
           )}

@@ -140,22 +140,25 @@ export const TahajjudTrackerView: React.FC<TahajjudTrackerViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {WEEKDAYS.map((w) => {
             const active = tahajjud.configuredDays.includes(w.key);
             return (
               <button
                 key={w.key}
                 onClick={() => toggleConfiguredDay(w.key)}
-                className={`min-h-[52px] rounded-xl border p-2 text-center transition-colors ${
+                className={`min-h-[50px] min-w-0 rounded-xl border px-1 py-2 text-center transition-colors ${
                   active
                     ? 'bg-[#15964F] border-[#15964F] text-white'
                     : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#15964F]'
                 }`}
               >
-                <span className="block text-xs font-bold">{w.short}</span>
-                <span className={`block text-[11px] ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                <span className="block text-[11px] sm:text-xs font-bold">{w.short}</span>
+                <span className={`hidden sm:block text-[11px] truncate ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
                   {w.hausa}
+                </span>
+                <span className={`sm:hidden block text-[10px] truncate ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                  {w.hausa.slice(0, 3)}
                 </span>
               </button>
             );

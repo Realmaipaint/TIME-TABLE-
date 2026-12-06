@@ -200,9 +200,9 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               All 114 Surahs
             </button>
 
-            <div className="text-center flex-1 min-w-[200px]">
-              <div className="flex items-center justify-center gap-3">
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            <div className="text-center w-full sm:w-auto sm:flex-1 min-w-0 order-last sm:order-none">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate max-w-full">
                   {activeSurah.number}. {activeSurah.englishName}
                 </h2>
                 <span className="font-arabic text-2xl font-bold text-[#15964F] dark:text-[#22C56A]">
@@ -414,22 +414,24 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           {lastReadSurah && (
             <button
               onClick={() => openSurahAt(lastRead.surahNumber, lastRead.ayahNumber, lastRead.page)}
-              className="inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2.5 rounded-xl bg-white text-[#0E6F3A] text-sm font-semibold hover:bg-emerald-50 transition-colors"
+              className="inline-flex items-center gap-2 min-h-[44px] max-w-full px-4 py-2.5 rounded-xl bg-white text-[#0E6F3A] text-sm font-semibold hover:bg-emerald-50 transition-colors"
             >
-              <BookOpen className="w-4 h-4" />
-              Continue: {lastReadSurah.englishName} ({lastRead.surahNumber}:{lastRead.ayahNumber})
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Continue: {lastReadSurah.englishName} ({lastRead.surahNumber}:{lastRead.ayahNumber})
+              </span>
             </button>
           )}
           <button
             onClick={onOpenReciters}
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0E6F3A] hover:bg-[#0B5A2E] text-white text-sm font-medium transition-colors"
+            className="inline-flex items-center gap-2 min-h-[44px] max-w-full px-4 py-2.5 rounded-xl bg-[#0E6F3A] hover:bg-[#0B5A2E] text-white text-sm font-medium transition-colors"
           >
-            <Headphones className="w-4 h-4" />
-            Qari & Audio Downloads
+            <Headphones className="w-4 h-4 shrink-0" />
+            <span className="truncate">Qari & Audio Downloads</span>
           </button>
         </div>
       </div>

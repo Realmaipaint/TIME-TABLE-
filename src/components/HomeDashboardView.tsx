@@ -145,10 +145,10 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             {nextAlarm && (
               <button
                 onClick={() => onNavigate('alarms')}
-                className="text-left rounded-xl bg-[#0E6F3A] hover:bg-[#0B5A2E] px-4 py-3 transition-colors min-h-[44px]"
+                className="text-left rounded-xl bg-[#0E6F3A] hover:bg-[#0B5A2E] px-4 py-3 transition-colors min-h-[44px] max-w-full min-w-0"
               >
                 <p className="text-xs text-emerald-100">Next Alarm · {nextAlarm.dayLabel}</p>
-                <p className="text-sm font-semibold mt-0.5 tabular-nums">
+                <p className="text-sm font-semibold mt-0.5 tabular-nums truncate">
                   {formatTimeString(nextAlarm.alarm.time, timeFormat)} · {nextAlarm.alarm.label}
                 </p>
               </button>
@@ -233,7 +233,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2.5 flex-1">
+            <div className="space-y-2.5 flex-1 min-w-0">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-600 dark:text-slate-300">Tasks Done</span>
                 <span className="font-bold font-mono-num text-[#15964F] dark:text-[#22C56A]">
@@ -260,15 +260,15 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
       {/* Quick Access */}
       <div className="space-y-3">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">Quick Access</h2>
-        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 sm:gap-2.5">
           {quickActions.map((item) => (
             <button
               key={item.screen}
               onClick={() => onNavigate(item.screen)}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-3 hover:border-[#15964F] transition-colors flex flex-col items-center justify-center gap-2 min-h-[76px]"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-2.5 sm:p-3 hover:border-[#15964F] transition-colors flex flex-col items-center justify-center gap-1.5 min-h-[74px] min-w-0"
             >
               <span className="text-[#15964F] dark:text-[#22C56A]">{item.icon}</span>
-              <span className="text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-800 dark:text-slate-200 truncate max-w-full">
                 {item.label}
               </span>
             </button>

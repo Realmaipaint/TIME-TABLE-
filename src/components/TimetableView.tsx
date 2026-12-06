@@ -227,7 +227,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
       {viewMode === 'daily' && (
         <div className="space-y-4">
           {/* Mon-Sun Selector */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {WEEKDAYS.map((w) => {
               const isSelected = w.key === selectedDay;
               const isToday = w.key === todayWeekday;
@@ -235,19 +235,26 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
                 <button
                   key={w.key}
                   onClick={() => setSelectedDay(w.key)}
-                  className={`min-h-[56px] rounded-xl border p-2 text-center transition-colors flex flex-col items-center justify-center ${
+                  className={`min-h-[54px] min-w-0 rounded-xl border px-1 py-2 text-center transition-colors flex flex-col items-center justify-center ${
                     isSelected
                       ? 'bg-[#15964F] border-[#15964F] text-white'
                       : 'bg-white dark:bg-[#121C16] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-[#15964F]'
                   }`}
                 >
-                  <span className="text-xs font-bold">{w.short}</span>
+                  <span className="text-[11px] sm:text-xs font-bold leading-tight">{w.short}</span>
                   <span
-                    className={`text-[11px] truncate max-w-full ${
+                    className={`hidden sm:block text-[11px] truncate max-w-full ${
                       isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     {isToday ? 'Today' : w.hausa}
+                  </span>
+                  <span
+                    className={`sm:hidden text-[10px] truncate max-w-full ${
+                      isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {isToday ? 'Yau' : w.hausa.slice(0, 3)}
                   </span>
                 </button>
               );
