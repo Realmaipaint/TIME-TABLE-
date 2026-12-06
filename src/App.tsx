@@ -29,7 +29,6 @@ import { QuranAudioProvider, useQuranAudio } from './context/QuranAudioContext';
 import { DEFAULT_TIMETABLE } from './data/timetableData';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
-  playAlarmSoundOnce,
   playNotificationChime,
   sendLocalBrowserNotification,
   startAlarmLoop,
@@ -186,6 +185,11 @@ function AppShell() {
       if (activeSnooze && Date.now() >= activeSnooze.triggerAtMs) {
         setRingingAlarm(activeSnooze.alarm);
         startAlarmLoop(activeSnooze.alarm.sound);
+        void sendLocalBrowserNotification(
+          `Snoozed Alarm: ${activeSnooze.alarm.label}`,
+          `Scheduled for ${activeSnooze.alarm.time}`,
+          { isAlarm: true }
+        );
         snoozedAlarmRef.current = null;
         setSnoozedAlarm(null);
       }
@@ -215,14 +219,17 @@ function AppShell() {
         }
       }
 
-      // Advance timetable notifications
+      // Advance timetable notifications (including midnight-crossing early-morning lead alerts)
       if (!inQuiet) {
         const todays = state.timetable.filter((a) => a.day === weekday);
         for (const act of todays) {
           if (!isTimetableCategoryEnabled(act)) continue;
           const startMins = parseTimeToMinutes(act.startTime);
-          const leadTriggerMins = ((startMins - notif.leadMinutes) + 1440) % 1440;
-            if (notif.leadMinutes > 0 && currentMins === leadTriggerMins) {
+          if (
+            notif.leadMinutes > 0 &&
+            startMins >= notif.leadMinutes &&
+            currentMins === startMins - notif.leadMinutes
+          ) {
             const k = `lead:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
@@ -239,6 +246,31 @@ function AppShell() {
               firedMinuteKeysRef.current.add(k);
               if (notif.soundEnabled) playNotificationChime('soft_pulse');
               void sendLocalBrowserNotification('Activity Starting Now', act.title);
+            }
+          }
+        }
+
+        if (notif.leadMinutes > 0) {
+          const tomorrowDate = new Date(d);
+          tomorrowDate.setDate(d.getDate() + 1);
+          const tomorrowWeekday = getWeekdayKey(tomorrowDate);
+          const tomorrows = state.timetable.filter((a) => a.day === tomorrowWeekday);
+          for (const act of tomorrows) {
+            if (!isTimetableCategoryEnabled(act)) continue;
+            const startMins = parseTimeToMinutes(act.startTime);
+            if (startMins < notif.leadMinutes) {
+              const leadTriggerMins = ((startMins - notif.leadMinutes) + 1440) % 1440;
+              if (currentMins === leadTriggerMins) {
+                const k = `lead:${dateKey}:${hhmm}:next:${act.id}`;
+                if (!firedMinuteKeysRef.current.has(k)) {
+                  firedMinuteKeysRef.current.add(k);
+                  if (notif.soundEnabled) playNotificationChime('soft_pulse');
+                  void sendLocalBrowserNotification(
+                    `Upcoming in ${notif.leadMinutes} min`,
+                    act.title
+                  );
+                }
+              }
             }
           }
         }
@@ -306,6 +338,8 @@ function AppShell() {
     setRingingAlarm(alm);
     startAlarmLoop(alm.sound);
   };
+
+  const todayDateKey = getTodayDateKey(now);
 
   const currentNavMeta = useMemo(
     () => NAV_ITEMS.find((n) => n.id === screen) || NAV_ITEMS[0],
@@ -623,6 +657,7 @@ function AppShell() {
               alarms={state.alarms}
               notificationSettings={state.settings.notifications}
               timeFormat={state.settings.timeFormat}
+              defaultAlarmSound={state.settings.alarmSound}
               onSaveAlarm={saveAlarm}
               onToggleAlarm={toggleAlarm}
               onDeleteAlarm={deleteAlarm}
@@ -637,6 +672,7 @@ function AppShell() {
             <TahajjudTrackerView
               tahajjud={state.tahajjud}
               timeFormat={state.settings.timeFormat}
+              referenceDateKey={todayDateKey}
               onUpdateTahajjud={(tahajjud) => setState((prev) => ({ ...prev, tahajjud }))}
             />
           )}
@@ -657,6 +693,7 @@ function AppShell() {
             <StudyTrackerView
               sessions={state.studySessions}
               studyNotes={state.studyNotes}
+              referenceDateKey={todayDateKey}
               onAddSession={addStudySession}
               onToggleSession={toggleStudySession}
               onDeleteSession={deleteStudySession}
@@ -679,6 +716,7 @@ function AppShell() {
           {screen === 'progress' && (
             <ProgressView
               state={state}
+              referenceDateKey={todayDateKey}
               onToggleWeeklyChecklist={(id) =>
                 setState((prev) => ({
                   ...prev,

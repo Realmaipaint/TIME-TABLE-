@@ -27,6 +27,7 @@ interface AlarmsNotificationsViewProps {
   alarms: AlarmItem[];
   notificationSettings: NotificationSettings;
   timeFormat: '12h' | '24h';
+  defaultAlarmSound: AlarmSoundId;
   onSaveAlarm: (alarm: AlarmItem) => void;
   onToggleAlarm: (id: string) => void;
   onDeleteAlarm: (id: string) => void;
@@ -45,6 +46,7 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
   alarms,
   notificationSettings,
   timeFormat,
+  defaultAlarmSound,
   onSaveAlarm,
   onToggleAlarm,
   onDeleteAlarm,
@@ -112,7 +114,7 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
       time: '06:00',
       days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
       enabled: true,
-      sound: 'fajr_chime',
+      sound: defaultAlarmSound,
       category: 'general',
     });
   };

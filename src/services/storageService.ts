@@ -233,28 +233,36 @@ export async function getDownloadedSurahAudioBlob(
   reciterId: string,
   surahNumber: number
 ): Promise<Blob | null> {
-  const db = await openAudioDB();
-  const key = `${reciterId}:${surahNumber}`;
-  const result = await new Promise<StoredAudioRecord | undefined>((resolve, reject) => {
-    const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
-    const req = tx.objectStore(AUDIO_STORE_NAME).get(key);
-    req.onsuccess = () => resolve(req.result as StoredAudioRecord | undefined);
-    req.onerror = () => reject(req.error);
-  });
-  db.close();
-  return result?.blob ?? null;
+  try {
+    const db = await openAudioDB();
+    const key = `${reciterId}:${surahNumber}`;
+    const result = await new Promise<StoredAudioRecord | undefined>((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+      const req = tx.objectStore(AUDIO_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result as StoredAudioRecord | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return result?.blob ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function listDownloadedAudioMeta(): Promise<DownloadedAudioMeta[]> {
-  const db = await openAudioDB();
-  const records = await new Promise<StoredAudioRecord[]>((resolve, reject) => {
-    const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
-    const req = tx.objectStore(AUDIO_STORE_NAME).getAll();
-    req.onsuccess = () => resolve((req.result as StoredAudioRecord[]) || []);
-    req.onerror = () => reject(req.error);
-  });
-  db.close();
-  return records.map(({ blob: _b, ...meta }) => meta);
+  try {
+    const db = await openAudioDB();
+    const records = await new Promise<StoredAudioRecord[]>((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+      const req = tx.objectStore(AUDIO_STORE_NAME).getAll();
+      req.onsuccess = () => resolve((req.result as StoredAudioRecord[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return records.map(({ blob: _b, ...meta }) => meta);
+  } catch {
+    return [];
+  }
 }
 
 export async function deleteDownloadedSurahAudio(

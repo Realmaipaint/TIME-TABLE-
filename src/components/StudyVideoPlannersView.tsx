@@ -14,6 +14,7 @@ import { getStartOfWeekDates, getTodayDateKey } from '../utils/timeUtils';
 interface StudyTrackerViewProps {
   sessions: StudySession[];
   studyNotes: Record<StudyTrackKey, string>;
+  referenceDateKey?: string;
   onAddSession: (session: StudySession) => void;
   onToggleSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
@@ -30,6 +31,7 @@ const STUDY_TRACKS: { key: StudyTrackKey; label: string; goal: string }[] = [
 export const StudyTrackerView: React.FC<StudyTrackerViewProps> = ({
   sessions,
   studyNotes,
+  referenceDateKey,
   onAddSession,
   onToggleSession,
   onDeleteSession,
@@ -39,7 +41,13 @@ export const StudyTrackerView: React.FC<StudyTrackerViewProps> = ({
   const [title, setTitle] = useState('');
   const [duration, setDuration] = useState('45');
 
-  const weekDates = useMemo(() => getStartOfWeekDates(), []);
+  const weekDates = useMemo(
+    () =>
+      getStartOfWeekDates(
+        referenceDateKey ? new Date(`${referenceDateKey}T12:00:00`) : new Date()
+      ),
+    [referenceDateKey]
+  );
 
   const trackSessions = useMemo(
     () => sessions.filter((s) => s.track === activeTrack),

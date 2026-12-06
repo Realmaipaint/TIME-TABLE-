@@ -25,16 +25,22 @@ import {
 
 interface ProgressViewProps {
   state: AppDataState;
+  referenceDateKey?: string;
   onToggleWeeklyChecklist: (id: string) => void;
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
   state,
+  referenceDateKey,
   onToggleWeeklyChecklist,
 }) => {
   const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly');
-  const weekDates = useMemo(() => getStartOfWeekDates(), []);
-  const monthPrefix = getMonthPrefix();
+  const activeDate = useMemo(
+    () => (referenceDateKey ? new Date(`${referenceDateKey}T12:00:00`) : new Date()),
+    [referenceDateKey]
+  );
+  const weekDates = useMemo(() => getStartOfWeekDates(activeDate), [activeDate]);
+  const monthPrefix = useMemo(() => getMonthPrefix(activeDate), [activeDate]);
 
   const metrics = useMemo(() => {
     const isInPeriod = (dateStr: string) =>

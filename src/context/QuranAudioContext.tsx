@@ -246,6 +246,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     };
     const onError = () => {
+      if (!audio.getAttribute('src')) return;
       setIsLoadingAudio(false);
       setIsPlaying(false);
       setPlayerError('Could not load audio stream. Download for offline playback or check connection.');
@@ -345,9 +346,9 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!currentTrack || effectiveTimestamps.length === 0) return null;
     return findAyahAtMs(
       effectiveTimestamps,
-      currentTime * 1000 + SYNC_ANTICIPATION_MS
+      currentTime * 1000 + Math.round(SYNC_ANTICIPATION_MS * playbackRate)
     );
-  }, [currentTrack, effectiveTimestamps, currentTime]);
+  }, [currentTrack, effectiveTimestamps, currentTime, playbackRate]);
 
   // Download Runner (downloads seamless Surah MP3 + caches exact timestamps offline)
   const processNextInQueue = useCallback(() => {
@@ -441,7 +442,8 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (merged.byteLength < 1024) {
           throw new Error('Downloaded file failed integrity check (too small)');
         }
-        if (totalBytes > 0 && merged.byteLength !== totalBytes) {
+        const hasEncoding = Boolean(res.headers.get('content-encoding'));
+        if (!hasEncoding && totalBytes > 0 && merged.byteLength !== totalBytes) {
           throw new Error('Downloaded byte count mismatch');
         }
 
@@ -710,23 +712,47 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         audio.src = srcUrl;
         audio.playbackRate = playbackRateRef.current;
 
+        let seekApplied = false;
         const seekTargetIfRequested = () => {
-          if (!startAtAyah || startAtAyah <= 1) return;
+          if (reqId !== playRequestIdRef.current || seekApplied) return;
+          if (!startAtAyah || startAtAyah <= 1) {
+            seekApplied = true;
+            return;
+          }
           const exactEntry = timestamps.find((t) => t.ayahNumber === startAtAyah);
-          if (exactEntry) {
-            audio.currentTime = exactEntry.timestampFromMs / 1000;
+          if (exactEntry && audio.readyState >= 1) {
+            audio.currentTime = Math.max(0, exactEntry.timestampFromMs / 1000);
             setCurrentTime(audio.currentTime);
+            seekApplied = true;
             return;
           }
           if (surahObj && Number.isFinite(audio.duration) && audio.duration > 0) {
             const est = buildEstimatedTimestamps(surahObj, audio.duration);
             const found = est.find((t) => t.ayahNumber === startAtAyah);
             if (found) {
-              audio.currentTime = found.timestampFromMs / 1000;
+              audio.currentTime = Math.max(0, found.timestampFromMs / 1000);
               setCurrentTime(audio.currentTime);
+              seekApplied = true;
             }
           }
         };
+
+        if (startAtAyah && startAtAyah > 1) {
+          const onReadyToSeek = () => {
+            if (reqId !== playRequestIdRef.current) {
+              audio.removeEventListener('loadedmetadata', onReadyToSeek);
+              audio.removeEventListener('canplay', onReadyToSeek);
+              return;
+            }
+            seekTargetIfRequested();
+            if (seekApplied) {
+              audio.removeEventListener('loadedmetadata', onReadyToSeek);
+              audio.removeEventListener('canplay', onReadyToSeek);
+            }
+          };
+          audio.addEventListener('loadedmetadata', onReadyToSeek);
+          audio.addEventListener('canplay', onReadyToSeek);
+        }
 
         await audio.play();
         if (reqId !== playRequestIdRef.current) {
@@ -734,9 +760,6 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           return;
         }
         seekTargetIfRequested();
-        if (startAtAyah && startAtAyah > 1 && (!Number.isFinite(audio.duration) || audio.duration <= 0)) {
-          audio.addEventListener('loadedmetadata', seekTargetIfRequested, { once: true });
-        }
 
         setIsLoadingAudio(false);
         updateMediaSession(surahName, reciter, audio);
@@ -754,7 +777,10 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const audio = audioRef.current;
       if (!audio || !currentTrack || currentTrack.surahNumber !== surahNumber) return;
       const entry = effectiveTimestamps.find((t) => t.ayahNumber === ayahNumber);
-      if (!entry) return;
+      if (!entry) {
+        void playSurah(currentTrack.reciterId, surahNumber, currentTrack.surahName, ayahNumber);
+        return;
+      }
       const targetSec = entry.timestampFromMs / 1000;
       audio.currentTime = Math.max(0, targetSec);
       setCurrentTime(audio.currentTime);
@@ -762,7 +788,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         void audio.play();
       }
     },
-    [currentTrack, effectiveTimestamps]
+    [currentTrack, effectiveTimestamps, playSurah]
   );
 
   const togglePlayPause = useCallback(() => {
@@ -817,13 +843,15 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     playRequestIdRef.current++;
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.src = '';
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
     }
     setCurrentTrack(null);
+    setPlayerError(null);
     setTotalAyahsInTrack(0);
     setActiveExactTimestamps([]);
     setIsPlaying(false);

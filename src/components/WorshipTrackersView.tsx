@@ -12,17 +12,23 @@ import {
 interface TahajjudTrackerViewProps {
   tahajjud: TahajjudState;
   timeFormat: '12h' | '24h';
+  referenceDateKey?: string;
   onUpdateTahajjud: (next: TahajjudState) => void;
 }
 
 export const TahajjudTrackerView: React.FC<TahajjudTrackerViewProps> = ({
   tahajjud,
   timeFormat,
+  referenceDateKey,
   onUpdateTahajjud,
 }) => {
   const [extraNote, setExtraNote] = useState('');
-  const weekDates = useMemo(() => getStartOfWeekDates(), []);
-  const monthPrefix = getMonthPrefix();
+  const activeDate = useMemo(
+    () => (referenceDateKey ? new Date(`${referenceDateKey}T12:00:00`) : new Date()),
+    [referenceDateKey]
+  );
+  const weekDates = useMemo(() => getStartOfWeekDates(activeDate), [activeDate]);
+  const monthPrefix = useMemo(() => getMonthPrefix(activeDate), [activeDate]);
 
   const weekdayDateMap = useMemo(() => {
     const order: WeekdayKey[] = [

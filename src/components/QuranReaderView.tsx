@@ -87,7 +87,8 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
   const [autoFollowTrace, setAutoFollowTrace] = useState(true);
 
   const lastAutoScrolledKeyRef = useRef<string | null>(null);
-  const touchStartXRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const jumpInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     downloadedMap,
@@ -369,18 +370,28 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  openPageAt(Number(jumpPage) || 1);
+                  jumpInputRef.current?.blur();
                 }}
                 className="flex items-center gap-1.5 px-1"
               >
                 <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">Page</span>
                 <input
+                  ref={jumpInputRef}
                   type="number"
                   min={1}
                   max={604}
                   value={jumpPage}
                   onChange={(e) => setJumpPage(e.target.value)}
-                  onBlur={() => openPageAt(Number(jumpPage) || activePageData.page)}
+                  onBlur={() => {
+                    const parsed = Number(jumpPage);
+                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 604) {
+                      if (parsed !== activePageData.page) {
+                        openPageAt(parsed);
+                      }
+                    } else {
+                      setJumpPage(String(activePageData.page));
+                    }
+                  }}
                   aria-label="Mushaf Page Number"
                   className="w-14 min-h-[38px] px-2 text-center rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-xs font-mono-num font-bold text-slate-900 dark:text-white"
                 />
@@ -529,17 +540,21 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
         {/* AUTHENTIC PRINTED-STYLE MADANI MUSHAF PAGE SURFACE */}
         <div
           onTouchStart={(e) => {
-            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+            const t = e.touches[0];
+            touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
           }}
           onTouchEnd={(e) => {
-            if (touchStartXRef.current === null) return;
-            const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
-            const dx = endX - touchStartXRef.current;
-            touchStartXRef.current = null;
-            if (Math.abs(dx) < 55) return;
-            if (dx > 55 && activePageData.page < 604) {
+            if (!touchStartRef.current) return;
+            const t = e.changedTouches[0];
+            const start = touchStartRef.current;
+            touchStartRef.current = null;
+            if (!t) return;
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            if (Math.abs(dx) < 65 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+            if (dx > 0 && activePageData.page < 604) {
               openPageAt(activePageData.page + 1);
-            } else if (dx < -55 && activePageData.page > 1) {
+            } else if (dx < 0 && activePageData.page > 1) {
               openPageAt(activePageData.page - 1);
             }
           }}
@@ -672,7 +687,11 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
 
         {/* SELECTED AYAH ACTION SHEET (Floating inline bar when user taps any verse) */}
         {selectedVerse && (
-          <div className="sticky bottom-20 md:bottom-16 z-20 max-w-3xl mx-auto rounded-2xl border border-[#15964F] bg-white dark:bg-[#121C16] p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div
+            className={`sticky ${
+              currentTrack ? 'bottom-32 md:bottom-16' : 'bottom-20 md:bottom-4'
+            } z-20 max-w-3xl mx-auto rounded-2xl border border-[#15964F] bg-white dark:bg-[#121C16] p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-lg`}
+          >
             <div className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 tabular-nums">
               {selectedVerse.surah.englishName} {selectedVerse.surah.number}:
               {selectedVerse.ayah.numberInSurah} · Juz {selectedVerse.ayah.juz} · Page{' '}
