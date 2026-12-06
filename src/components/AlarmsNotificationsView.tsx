@@ -17,6 +17,7 @@ import {
   requestBrowserNotifications,
   requestPersistentStorage,
   sendLocalBrowserNotification,
+  stopAlarmLoop,
   unlockAlarmAudio,
 } from '../services/alarmAudioService';
 import type { AlarmItem, AlarmSoundId, NotificationSettings, WeekdayKey } from '../types';
@@ -34,10 +35,10 @@ interface AlarmsNotificationsViewProps {
 }
 
 const SOUND_OPTIONS: { id: AlarmSoundId; label: string }[] = [
-  { id: 'fajr_chime', label: 'Gentle Fajr Chime' },
-  { id: 'tahajjud_bell', label: 'Tahajjud Warm Bell' },
-  { id: 'classic_tone', label: 'Classic Tone' },
-  { id: 'soft_pulse', label: 'Soft Pulse' },
+  { id: 'fajr_chime', label: 'Loud Fajr Dawn Chime (Long)' },
+  { id: 'tahajjud_bell', label: 'Loud Tahajjud Sanctuary Bell (Long)' },
+  { id: 'classic_tone', label: 'Loud Classic Alarm Ringtone (Long)' },
+  { id: 'soft_pulse', label: 'Loud Hijaz Rising Chime (Long)' },
 ];
 
 export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = ({
@@ -127,6 +128,7 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || !editing.label.trim() || editing.days.length === 0) return;
+    stopAlarmLoop();
     unlockAlarmAudio();
     onSaveAlarm({ ...editing, label: editing.label.trim() });
     setEditing(null);
@@ -497,7 +499,10 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Configure Alarm</h3>
               <button
                 type="button"
-                onClick={() => setEditing(null)}
+                onClick={() => {
+                  stopAlarmLoop();
+                  setEditing(null);
+                }}
                 className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -561,13 +566,13 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Alarm Sound
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={editing.sound}
                     onChange={(e) =>
                       setEditing({ ...editing, sound: e.target.value as AlarmSoundId })
                     }
-                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B120E] text-sm"
+                    className="flex-1 min-w-[160px] min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B120E] text-sm"
                   >
                     {SOUND_OPTIONS.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -587,6 +592,13 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
                     <Volume2 className="w-4 h-4 text-[#15964F]" />
                     Preview
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => stopAlarmLoop()}
+                    className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium shrink-0"
+                  >
+                    Stop
+                  </button>
                 </div>
               </div>
             </div>
@@ -594,7 +606,10 @@ export const AlarmsNotificationsView: React.FC<AlarmsNotificationsViewProps> = (
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setEditing(null)}
+                onClick={() => {
+                  stopAlarmLoop();
+                  setEditing(null);
+                }}
                 className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm"
               >
                 Cancel

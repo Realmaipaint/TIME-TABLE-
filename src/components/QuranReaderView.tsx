@@ -40,6 +40,17 @@ interface QuranReaderViewProps {
 
 type IndexTab = 'surahs' | 'juz' | 'pages' | 'bookmarks' | 'search';
 
+interface MushafPageSegment {
+  surah: QuranSurah;
+  ayahs: QuranAyah[];
+}
+
+interface MushafPageData {
+  page: number;
+  juz: number;
+  segments: MushafPageSegment[];
+}
+
 function stripOpeningBasmalah(surahNumber: number, ayah: QuranAyah): string {
   const clean = ayah.text.replace(/^\uFEFF/, '');
   if (surahNumber === 1 || surahNumber === 9 || ayah.numberInSurah !== 1) {
@@ -64,15 +75,19 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
   onUpdateLastRead,
   onOpenReciters,
 }) => {
-  const [selectedSurahNum, setSelectedSurahNum] = useState<number | null>(null);
-  const [selectedAyah, setSelectedAyah] = useState<QuranAyah | null>(null);
+  const [selectedPage, setSelectedPage] = useState<number | null>(null);
+  const [selectedVerse, setSelectedVerse] = useState<{ surah: QuranSurah; ayah: QuranAyah } | null>(
+    null
+  );
   const [indexTab, setIndexTab] = useState<IndexTab>('surahs');
   const [surahFilter, setSurahFilter] = useState('');
   const [verseSearchQuery, setVerseSearchQuery] = useState('');
   const [jumpPage, setJumpPage] = useState('1');
-  const [highlightAyah, setHighlightAyah] = useState<number | null>(null);
+  const [highlightVerseKey, setHighlightVerseKey] = useState<string | null>(null);
   const [autoFollowTrace, setAutoFollowTrace] = useState(true);
+
   const lastAutoScrolledKeyRef = useRef<string | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
   const {
     downloadedMap,
@@ -89,6 +104,27 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
 
   const activeReciter = RECITERS.find((r) => r.id === defaultReciterId) || RECITERS[0];
   const surahs = quranData?.surahs ?? [];
+
+  // Build authentic 604-page Madani Mushaf index grouping consecutive Surah segments per page
+  const mushafPages = useMemo(() => {
+    const pagesMap = new Map<number, MushafPageData>();
+    for (const surah of surahs) {
+      for (const ayah of surah.ayahs) {
+        let pData = pagesMap.get(ayah.page);
+        if (!pData) {
+          pData = { page: ayah.page, juz: ayah.juz, segments: [] };
+          pagesMap.set(ayah.page, pData);
+        }
+        const lastSeg = pData.segments[pData.segments.length - 1];
+        if (!lastSeg || lastSeg.surah.number !== surah.number) {
+          pData.segments.push({ surah, ayahs: [ayah] });
+        } else {
+          lastSeg.ayahs.push(ayah);
+        }
+      }
+    }
+    return pagesMap;
+  }, [surahs]);
 
   const filteredSurahs = useMemo(() => {
     const q = surahFilter.trim().toLowerCase();
@@ -154,58 +190,73 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
     return results;
   }, [surahs, verseSearchQuery]);
 
-  const activeSurah = useMemo(
-    () => (selectedSurahNum ? surahs.find((s) => s.number === selectedSurahNum) ?? null : null),
-    [surahs, selectedSurahNum]
-  );
+  const activePageData = selectedPage ? mushafPages.get(selectedPage) ?? null : null;
 
-  // Determine whether audio tracing applies to the currently displayed Surah
-  const activeTracingAyah = useMemo(() => {
-    if (!activeSurah || !currentTrack) return null;
-    if (currentTrack.surahNumber !== activeSurah.number) return null;
-    return tracedAyahNumber;
-  }, [activeSurah, currentTrack, tracedAyahNumber]);
+  // Primary Surah on this Mushaf page (prefer one currently playing, or one starting on this page, or first segment)
+  const primarySurahOnPage = useMemo(() => {
+    if (!activePageData || activePageData.segments.length === 0) return null;
+    if (currentTrack) {
+      const playingMatch = activePageData.segments.find(
+        (seg) => seg.surah.number === currentTrack.surahNumber
+      );
+      if (playingMatch) return playingMatch.surah;
+    }
+    const startingOnPage = activePageData.segments.find((seg) => seg.ayahs[0]?.numberInSurah === 1);
+    return (startingOnPage || activePageData.segments[0]).surah;
+  }, [activePageData, currentTrack]);
 
-  const activeTracingAyahMeta = useMemo(() => {
-    if (!activeSurah || activeTracingAyah === null) return null;
-    return activeSurah.ayahs.find((a) => a.numberInSurah === activeTracingAyah) ?? null;
-  }, [activeSurah, activeTracingAyah]);
-
-  // Smoothly auto-scroll to keep the currently recited Ayah centered when autoFollowTrace is active
+  // Auto-flip Mushaf page + auto-scroll smoothly during live Ayah tracing
   useEffect(() => {
-    if (!autoFollowTrace || !activeSurah || activeTracingAyah === null) return;
-    const key = `${activeSurah.number}:${activeTracingAyah}`;
-    if (lastAutoScrolledKeyRef.current === key) return;
-    lastAutoScrolledKeyRef.current = key;
-    const el = document.getElementById(`ayah-${activeSurah.number}-${activeTracingAyah}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [autoFollowTrace, activeSurah, activeTracingAyah]);
+    if (!selectedPage || !autoFollowTrace || !currentTrack || tracedAyahNumber === null) return;
+    const playingSurah = surahs.find((s) => s.number === currentTrack.surahNumber);
+    const tracedAyahObj = playingSurah?.ayahs.find((a) => a.numberInSurah === tracedAyahNumber);
+    if (!tracedAyahObj) return;
 
-  const openSurahAt = (surahNumber: number, ayahNumber = 1, page = 1) => {
-    setSelectedSurahNum(surahNumber);
-    setSelectedAyah(null);
-    setHighlightAyah(ayahNumber > 1 ? ayahNumber : null);
-    lastAutoScrolledKeyRef.current = null;
-    onUpdateLastRead(surahNumber, ayahNumber, page);
-    setTimeout(() => {
-      if (ayahNumber > 1) {
-        const el = document.getElementById(`ayah-${surahNumber}-${ayahNumber}`);
+    if (tracedAyahObj.page !== selectedPage) {
+      setSelectedPage(tracedAyahObj.page);
+      setJumpPage(String(tracedAyahObj.page));
+    }
+
+    const key = `${currentTrack.surahNumber}:${tracedAyahNumber}`;
+    if (lastAutoScrolledKeyRef.current !== key) {
+      lastAutoScrolledKeyRef.current = key;
+      setTimeout(() => {
+        const el = document.getElementById(`ayah-${currentTrack.surahNumber}-${tracedAyahNumber}`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 60);
+    }
+  }, [selectedPage, autoFollowTrace, currentTrack, tracedAyahNumber, surahs]);
+
+  const openPageAt = (pageNum: number, targetSurah?: number, targetAyah?: number) => {
+    const clamped = Math.max(1, Math.min(604, pageNum));
+    const pageInfo = mushafPages.get(clamped);
+    setSelectedPage(clamped);
+    setJumpPage(String(clamped));
+    setSelectedVerse(null);
+    lastAutoScrolledKeyRef.current = null;
+
+    if (targetSurah && targetAyah) {
+      setHighlightVerseKey(`${targetSurah}:${targetAyah}`);
+      onUpdateLastRead(targetSurah, targetAyah, clamped);
+      setTimeout(() => {
+        const el = document.getElementById(`ayah-${targetSurah}-${targetAyah}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    } else {
+      setHighlightVerseKey(null);
+      const firstSeg = pageInfo?.segments[0];
+      if (firstSeg && firstSeg.ayahs[0]) {
+        onUpdateLastRead(firstSeg.surah.number, firstSeg.ayahs[0].numberInSurah, clamped);
       }
-    }, 80);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
-  const handleJumpToPage = (pageNum: number) => {
-    const clamped = Math.max(1, Math.min(604, pageNum));
-    for (const s of surahs) {
-      const found = s.ayahs.find((a) => a.page >= clamped);
-      if (found) {
-        openSurahAt(s.number, found.numberInSurah, found.page);
-        return;
-      }
-    }
+  const openSurahAt = (surahNumber: number, ayahNumber = 1, explicitPage?: number) => {
+    const surahObj = surahs.find((s) => s.number === surahNumber);
+    const ayahObj = surahObj?.ayahs.find((a) => a.numberInSurah === ayahNumber) || surahObj?.ayahs[0];
+    const targetPage = explicitPage && explicitPage > 0 ? explicitPage : ayahObj?.page || 1;
+    openPageAt(targetPage, surahNumber, ayahNumber);
   };
 
   const handleListenFromAyah = (surah: QuranSurah, ayahNumber: number) => {
@@ -242,149 +293,179 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
     );
   }
 
-  // SURAH CONTINUOUS MUSHAF READING VIEW
-  if (activeSurah) {
-    const audioKey = `${activeReciter.id}:${activeSurah.number}`;
+  // AUTHENTIC 604-PAGE MADANI MUSHAF READING VIEW
+  if (activePageData && primarySurahOnPage) {
+    const audioKey = `${activeReciter.id}:${primarySurahOnPage.number}`;
     const isDownloaded = !!downloadedMap[audioKey];
     const dlTask = downloadTasks[audioKey];
     const isThisSurahTrack =
-      currentTrack?.surahNumber === activeSurah.number &&
+      currentTrack?.surahNumber === primarySurahOnPage.number &&
       currentTrack?.reciterId === activeReciter.id;
     const isThisSurahPlaying = isThisSurahTrack && isPlaying;
 
-    const selectedIsBookmarked = selectedAyah
+    const selectedIsBookmarked = selectedVerse
       ? bookmarks.some(
-          (b) => b.surahNumber === activeSurah.number && b.ayahNumber === selectedAyah.numberInSurah
+          (b) =>
+            b.surahNumber === selectedVerse.surah.number &&
+            b.ayahNumber === selectedVerse.ayah.numberInSurah
         )
       : false;
-    const selectedIsLastRead = selectedAyah
-      ? lastRead.surahNumber === activeSurah.number &&
-        lastRead.ayahNumber === selectedAyah.numberInSurah
+    const selectedIsLastRead = selectedVerse
+      ? lastRead.surahNumber === selectedVerse.surah.number &&
+        lastRead.ayahNumber === selectedVerse.ayah.numberInSurah
       : false;
 
-    const startPage = activeSurah.ayahs[0]?.page || 1;
-    const endPage = activeSurah.ayahs[activeSurah.ayahs.length - 1]?.page || startPage;
-    const pageRangeLabel =
-      startPage === endPage ? `Page ${startPage}` : `Pages ${startPage}–${endPage}`;
+    const pageSurahTitles = activePageData.segments
+      .map((s) => `Surah ${s.surah.englishName}`)
+      .join(' · ');
+
+    const isTracedPlayingOnThisPage =
+      currentTrack &&
+      tracedAyahNumber !== null &&
+      activePageData.segments.some(
+        (seg) =>
+          seg.surah.number === currentTrack.surahNumber &&
+          seg.ayahs.some((a) => a.numberInSurah === tracedAyahNumber)
+      );
 
     return (
-      <div className="space-y-5">
-        {/* Reader Controls Header */}
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-4 sm:p-5 flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-4">
+        {/* Compact Reader Controls Bar */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] p-3.5 sm:p-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               onClick={() => {
-                setSelectedSurahNum(null);
-                setSelectedAyah(null);
+                setSelectedPage(null);
+                setSelectedVerse(null);
               }}
-              className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              All 114 Surahs
+              Index
             </button>
-
-            <div className="text-center w-full sm:w-auto sm:flex-1 min-w-0 order-last sm:order-none">
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate max-w-full">
-                  {activeSurah.number}. {activeSurah.englishName}
-                </h2>
-                <span className="font-arabic text-2xl font-bold text-[#15964F] dark:text-[#22C56A]">
-                  {activeSurah.name}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {activeSurah.englishNameTranslation} · {activeSurah.revelationType} ·{' '}
-                {activeSurah.ayahs.length} Verses · Juz {activeTracingAyahMeta?.juz ?? activeSurah.ayahs[0]?.juz} ·{' '}
-                {activeTracingAyahMeta ? `Page ${activeTracingAyahMeta.page}` : pageRangeLabel}
-              </p>
-            </div>
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => activeSurah.number > 1 && openSurahAt(activeSurah.number - 1)}
-                disabled={activeSurah.number <= 1}
-                aria-label="Previous Surah"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
+                onClick={() => activePageData.page > 1 && openPageAt(activePageData.page - 1)}
+                disabled={activePageData.page <= 1}
+                aria-label="Previous Mushaf Page"
+                className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">Prev</span>
               </button>
-              <button
-                onClick={() => activeSurah.number < 114 && openSurahAt(activeSurah.number + 1)}
-                disabled={activeSurah.number >= 114}
-                aria-label="Next Surah"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  openPageAt(Number(jumpPage) || 1);
+                }}
+                className="flex items-center gap-1.5"
               >
-                <ChevronRight className="w-5 h-5" />
+                <span className="text-xs text-slate-500 dark:text-slate-400">Page</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={604}
+                  value={jumpPage}
+                  onChange={(e) => setJumpPage(e.target.value)}
+                  onBlur={() => openPageAt(Number(jumpPage) || activePageData.page)}
+                  aria-label="Mushaf Page Number"
+                  className="w-14 min-h-[38px] px-2 text-center rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-xs font-mono-num font-bold text-slate-900 dark:text-white"
+                />
+                <span className="text-xs text-slate-400 font-mono-num">/ 604</span>
+              </form>
+
+              <button
+                onClick={() => activePageData.page < 604 && openPageAt(activePageData.page + 1)}
+                disabled={activePageData.page >= 604}
+                aria-label="Next Mushaf Page"
+                className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <span className="hidden sm:inline">Next</span>
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {/* Audio + Live Tracing Controls + Font Size Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => {
                   if (isThisSurahTrack) {
                     togglePlayPause();
                   } else {
-                    void playSurah(activeReciter.id, activeSurah.number, activeSurah.englishName);
+                    const startAyah =
+                      activePageData.segments.find((s) => s.surah.number === primarySurahOnPage.number)
+                        ?.ayahs[0]?.numberInSurah || 1;
+                    void playSurah(
+                      activeReciter.id,
+                      primarySurahOnPage.number,
+                      primarySurahOnPage.englishName,
+                      startAyah
+                    );
                   }
                 }}
-                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#15964F] hover:bg-[#0E6F3A] text-white text-sm font-medium transition-colors"
+                className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#15964F] hover:bg-[#0E6F3A] text-white text-xs sm:text-sm font-medium transition-colors"
               >
                 {isThisSurahPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                {isThisSurahPlaying ? 'Pause' : 'Listen & Trace'} · {activeReciter.name.split(' ')[0]}
+                {isThisSurahPlaying ? 'Pause' : `Listen ${primarySurahOnPage.englishName}`}
               </button>
 
               {isDownloaded ? (
-                <span className="text-xs font-medium text-[#15964F] dark:text-[#22C56A] px-2">
+                <span className="text-xs font-medium text-[#15964F] dark:text-[#22C56A] px-1">
                   Offline Ready
                 </span>
               ) : dlTask && dlTask.status === 'downloading' ? (
-                <span className="text-xs font-medium text-slate-600 dark:text-slate-300 px-2 tabular-nums">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300 px-1 tabular-nums">
                   Downloading {dlTask.progress}%
                 </span>
               ) : (
                 <button
                   onClick={() =>
-                    queueSurahDownload(activeReciter.id, activeSurah.number, activeSurah.englishName)
+                    queueSurahDownload(
+                      activeReciter.id,
+                      primarySurahOnPage.number,
+                      primarySurahOnPage.englishName
+                    )
                   }
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
-                  <Download className="w-4 h-4" />
-                  Download MP3
+                  <Download className="w-3.5 h-3.5" />
+                  Save MP3
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => setAutoFollowTrace((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl border text-xs font-semibold transition-colors ${
                   autoFollowTrace
                     ? 'border-[#15964F] bg-[#15964F]/10 text-[#15964F] dark:text-[#22C56A]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 <Navigation className="w-3.5 h-3.5" />
-                Auto-Follow: {autoFollowTrace ? 'On' : 'Off'}
+                Auto-Trace: {autoFollowTrace ? 'On' : 'Off'}
               </button>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <button
                   onClick={() => onUpdateFontSize(Math.max(20, fontSize - 2))}
                   aria-label="Decrease Arabic font size"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
-                <span className="w-7 text-center text-xs font-mono-num text-slate-700 dark:text-slate-200">
+                <span className="w-6 text-center text-xs font-mono-num text-slate-700 dark:text-slate-200">
                   {fontSize}
                 </span>
                 <button
                   onClick={() => onUpdateFontSize(Math.min(44, fontSize + 2))}
                   aria-label="Increase Arabic font size"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -392,117 +473,181 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
             </div>
           </div>
 
-          {/* Live Ayah Tracing Banner when playing this Surah */}
-          {currentTrack?.surahNumber === activeSurah.number && activeTracingAyah !== null && (
-            <div className="rounded-xl bg-[#15964F]/10 dark:bg-[#22C56A]/15 border border-[#15964F]/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#0E6F3A] dark:text-[#22C56A] tabular-nums">
+          {/* Live Ayah Tracing Status Strip */}
+          {currentTrack && tracedAyahNumber !== null && (
+            <div className="rounded-xl bg-[#15964F]/10 dark:bg-[#22C56A]/15 border border-[#15964F]/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0E6F3A] dark:text-[#22C56A] tabular-nums">
                 <Volume2 className="w-4 h-4 shrink-0" />
                 <span>
-                  Tracing Ayah {activeSurah.number}:{activeTracingAyah} / {activeSurah.ayahs.length}
+                  Tracing {currentTrack.surahName} {currentTrack.surahNumber}:{tracedAyahNumber}
+                  {!isTracedPlayingOnThisPage ? ' (on another page)' : ''}
                 </span>
-                {activeTracingAyahMeta && (
-                  <span className="text-xs font-normal text-slate-600 dark:text-slate-300">
-                    · Juz {activeTracingAyahMeta.juz} · Page {activeTracingAyahMeta.page}
-                  </span>
-                )}
               </div>
-              <span className="text-[11px] font-medium text-[#15964F] dark:text-[#22C56A]">
-                {tracingMode === 'exact' ? 'Exact Timestamp Sync' : 'Audio Synced'}
-              </span>
+              <div className="flex items-center gap-2">
+                {!isTracedPlayingOnThisPage && (
+                  <button
+                    onClick={() => openSurahAt(currentTrack.surahNumber, tracedAyahNumber)}
+                    className="text-xs font-bold underline text-[#15964F] dark:text-[#22C56A]"
+                  >
+                    Go to Recited Ayah
+                  </button>
+                )}
+                <span className="text-[11px] font-medium text-[#15964F] dark:text-[#22C56A]">
+                  {tracingMode === 'exact' ? 'Exact Timestamp Sync' : 'Audio Synced'}
+                </span>
+              </div>
             </div>
           )}
         </div>
 
-        {/* UNIFIED CONTINUOUS MUSHAF CONTAINER (All Ayahs Joined Together Like Printed Qur'an) */}
-        <div className="rounded-2xl border-2 border-[#15964F]/25 dark:border-[#22C56A]/25 bg-[#FCFDFB] dark:bg-[#0F1913] p-4 sm:p-8 space-y-6">
-          {/* Ornamental Surah Header */}
-          <div className="rounded-xl border border-[#15964F]/30 bg-[#15964F]/5 dark:bg-[#22C56A]/10 py-3.5 px-4 text-center space-y-1">
-            <p className="font-arabic text-2xl sm:text-3xl font-bold text-[#0E6F3A] dark:text-[#22C56A]">
-              {activeSurah.name}
-            </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-              {activeSurah.englishName} · {activeSurah.ayahs.length} Ayahs · {activeSurah.revelationType}
-            </p>
+        {/* AUTHENTIC PRINTED-STYLE MADANI MUSHAF PAGE SURFACE */}
+        <div
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartXRef.current === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+            const dx = endX - touchStartXRef.current;
+            touchStartXRef.current = null;
+            if (Math.abs(dx) < 55) return;
+            // Right-to-left Mushaf swipe OR intuitive forward/back
+            if (dx > 55 && activePageData.page < 604) {
+              openPageAt(activePageData.page + 1);
+            } else if (dx < -55 && activePageData.page > 1) {
+              openPageAt(activePageData.page - 1);
+            }
+          }}
+          className="max-w-3xl mx-auto rounded-lg sm:rounded-xl border border-[#D8D0BE] dark:border-slate-700 bg-[#FAF6EC] dark:bg-[#101913] px-4 py-4 sm:px-8 sm:py-6 shadow-[4px_0_0_#EDE7D8,7px_0_0_#E2DAC6] dark:shadow-[4px_0_0_#19261E,7px_0_0_#223228]"
+        >
+          {/* Classic Top Running Header (Surah Name on Left · Juz' on Right, matching screenshot) */}
+          <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#E5DEC9] dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+            <span className="truncate">{pageSurahTitles}</span>
+            <span className="shrink-0 tabular-nums">Juz&apos; {activePageData.juz}</span>
           </div>
 
-          {/* Single Centered Basmalah (Surahs 2..114 except 9) */}
-          {activeSurah.number !== 9 && activeSurah.number !== 1 && (
-            <div className="text-center py-1">
-              <p className="font-arabic text-2xl sm:text-3xl text-slate-900 dark:text-slate-100">
-                بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
-              </p>
-            </div>
-          )}
-
-          {/* ONE Seamless Continuous RTL Mushaf Flow — Zero Separated Verse Boxes or Page Breaks */}
-          <p
-            dir="rtl"
-            style={{ fontSize: `${fontSize}px`, lineHeight: 2.3 }}
-            className="font-arabic text-justify text-slate-900 dark:text-slate-50 select-text"
-          >
-            {activeSurah.ayahs.map((ayah) => {
-              const displayText = stripOpeningBasmalah(activeSurah.number, ayah);
-              const isBookmarked = bookmarks.some(
-                (b) =>
-                  b.surahNumber === activeSurah.number &&
-                  b.ayahNumber === ayah.numberInSurah
-              );
-              const isLastRead =
-                lastRead.surahNumber === activeSurah.number &&
-                lastRead.ayahNumber === ayah.numberInSurah;
-              const isTraced = activeTracingAyah === ayah.numberInSurah;
-              const isSelected = selectedAyah?.numberInSurah === ayah.numberInSurah;
-              const isJumpedHighlight = highlightAyah === ayah.numberInSurah;
-
+          {/* Consecutive Surah Blocks on this Page */}
+          <div className="space-y-4">
+            {activePageData.segments.map((segment) => {
+              const startsAtAyahOne = segment.ayahs[0]?.numberInSurah === 1;
               return (
-                <span
-                  key={ayah.number}
-                  id={`ayah-${activeSurah.number}-${ayah.numberInSurah}`}
-                  onClick={() =>
-                    setSelectedAyah((prev) =>
-                      prev?.numberInSurah === ayah.numberInSurah ? null : ayah
-                    )
-                  }
-                  className={`inline cursor-pointer rounded-md transition-colors duration-150 ${
-                    isTraced
-                      ? 'bg-[#15964F]/22 dark:bg-[#22C56A]/28 text-[#083D1E] dark:text-emerald-50 ring-2 ring-[#15964F]/50 dark:ring-[#22C56A]/60 px-1'
-                      : isSelected || isJumpedHighlight
-                      ? 'bg-[#15964F]/15 dark:bg-[#22C56A]/20 px-0.5'
-                      : isLastRead || isBookmarked
-                      ? 'underline decoration-[#15964F]/55 decoration-2 underline-offset-8'
-                      : 'hover:bg-[#15964F]/5'
-                  }`}
-                >
-                  {displayText}{' '}
-                  <span
-                    className={`inline-block text-[0.78em] font-semibold mx-0.5 ${
-                      isTraced
-                        ? 'text-[#0E6F3A] dark:text-emerald-200 scale-105'
-                        : 'text-[#15964F] dark:text-[#22C56A]'
-                    }`}
+                <div key={`${activePageData.page}-${segment.surah.number}`} className="space-y-3">
+                  {/* Ornate Mushaf Surah Cartouche Banner when a Surah begins on this page */}
+                  {startsAtAyahOne && (
+                    <div className="my-2">
+                      <div className="relative border-2 border-[#4A4336] dark:border-[#22C56A]/60 rounded-sm bg-[#F2EBDA] dark:bg-[#16231B] px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-[#4A4336] dark:border-[#22C56A]/60 bg-[#FAF6EC] dark:bg-[#101913] flex items-center justify-center text-[10px] font-mono-num font-bold text-[#4A4336] dark:text-[#22C56A] shrink-0">
+                          {segment.surah.number}
+                        </span>
+                        <div className="flex-1 border-y border-[#4A4336]/40 dark:border-[#22C56A]/30 py-0.5 text-center">
+                          <p className="font-arabic text-xl sm:text-2xl font-bold text-slate-900 dark:text-emerald-100 leading-tight">
+                            {segment.surah.name}
+                          </p>
+                        </div>
+                        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-[#4A4336] dark:border-[#22C56A]/60 bg-[#FAF6EC] dark:bg-[#101913] flex items-center justify-center text-[10px] font-mono-num font-bold text-[#4A4336] dark:text-[#22C56A] shrink-0">
+                          {segment.surah.ayahs.length}
+                        </span>
+                      </div>
+
+                      {/* Centered Basmalah immediately under the Surah Banner (Surahs 2..114 except 9) */}
+                      {segment.surah.number !== 1 && segment.surah.number !== 9 && (
+                        <p
+                          dir="rtl"
+                          className="font-arabic text-center text-2xl sm:text-3xl text-slate-950 dark:text-slate-100 pt-3 pb-1"
+                        >
+                          بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Continuous Justified Arabic Ayahs Flowing Together Like Printed Qur'an */}
+                  <p
+                    dir="rtl"
+                    style={{ fontSize: `${fontSize}px`, lineHeight: 2.15 }}
+                    className="font-arabic text-justify text-slate-950 dark:text-slate-50 select-text"
                   >
-                    {ayah.sajda ? '۩ ' : ''}﴿{ayah.numberInSurah.toLocaleString('ar-EG')}﴾
-                  </span>{' '}
-                </span>
+                    {segment.ayahs.map((ayah) => {
+                      const displayText = stripOpeningBasmalah(segment.surah.number, ayah);
+                      const isBookmarked = bookmarks.some(
+                        (b) =>
+                          b.surahNumber === segment.surah.number &&
+                          b.ayahNumber === ayah.numberInSurah
+                      );
+                      const isLastRead =
+                        lastRead.surahNumber === segment.surah.number &&
+                        lastRead.ayahNumber === ayah.numberInSurah;
+                      const isTraced =
+                        currentTrack?.surahNumber === segment.surah.number &&
+                        tracedAyahNumber === ayah.numberInSurah;
+                      const isSelected =
+                        selectedVerse?.surah.number === segment.surah.number &&
+                        selectedVerse?.ayah.numberInSurah === ayah.numberInSurah;
+                      const isJumped =
+                        highlightVerseKey === `${segment.surah.number}:${ayah.numberInSurah}`;
+
+                      return (
+                        <span
+                          key={ayah.number}
+                          id={`ayah-${segment.surah.number}-${ayah.numberInSurah}`}
+                          onClick={() =>
+                            setSelectedVerse((prev) =>
+                              prev?.surah.number === segment.surah.number &&
+                              prev?.ayah.numberInSurah === ayah.numberInSurah
+                                ? null
+                                : { surah: segment.surah, ayah }
+                            )
+                          }
+                          className={`inline cursor-pointer rounded transition-colors duration-150 ${
+                            isTraced
+                              ? 'bg-[#15964F]/25 dark:bg-[#22C56A]/30 text-[#06381B] dark:text-emerald-50 ring-2 ring-[#15964F]/60 px-1'
+                              : isSelected || isJumped
+                              ? 'bg-[#15964F]/15 dark:bg-[#22C56A]/20 px-0.5'
+                              : isLastRead || isBookmarked
+                              ? 'underline decoration-[#15964F]/60 decoration-2 underline-offset-8'
+                              : 'hover:bg-[#15964F]/8'
+                          }`}
+                        >
+                          {displayText}{' '}
+                          <span
+                            className={`inline-block text-[0.76em] font-semibold mx-0.5 ${
+                              isTraced
+                                ? 'text-[#0E6F3A] dark:text-emerald-200'
+                                : 'text-[#5C5343] dark:text-[#22C56A]'
+                            }`}
+                          >
+                            {ayah.sajda ? '۩ ' : ''}﴿{ayah.numberInSurah.toLocaleString('ar-EG')}﴾
+                          </span>{' '}
+                        </span>
+                      );
+                    })}
+                  </p>
+                </div>
               );
             })}
-          </p>
+          </div>
 
-          <p className="text-center text-xs text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-            Tap any verse to listen from that ayah, bookmark it, or mark your last-read spot.
-          </p>
+          {/* Centered Classic Mushaf Page Number Footer */}
+          <div className="pt-5 mt-5 border-t border-[#E5DEC9]/70 dark:border-slate-800 text-center">
+            <span className="text-sm font-mono-num font-medium text-slate-600 dark:text-slate-400">
+              {activePageData.page}
+            </span>
+          </div>
         </div>
 
-        {/* SELECTED AYAH ACTION SHEET (Floating inline bar when user taps a verse) */}
-        {selectedAyah && (
-          <div className="sticky bottom-20 md:bottom-16 z-20 rounded-2xl border border-[#15964F] bg-white dark:bg-[#121C16] p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+        {/* SELECTED AYAH ACTION SHEET (Floating inline bar when user taps any verse) */}
+        {selectedVerse && (
+          <div className="sticky bottom-20 md:bottom-16 z-20 max-w-3xl mx-auto rounded-2xl border border-[#15964F] bg-white dark:bg-[#121C16] p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
             <div className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 tabular-nums">
-              {activeSurah.englishName} {activeSurah.number}:{selectedAyah.numberInSurah} · Juz{' '}
-              {selectedAyah.juz} · Page {selectedAyah.page}
+              {selectedVerse.surah.englishName} {selectedVerse.surah.number}:
+              {selectedVerse.ayah.numberInSurah} · Juz {selectedVerse.ayah.juz} · Page{' '}
+              {selectedVerse.ayah.page}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => handleListenFromAyah(activeSurah, selectedAyah.numberInSurah)}
+                onClick={() =>
+                  handleListenFromAyah(selectedVerse.surah, selectedVerse.ayah.numberInSurah)
+                }
                 className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-[#15964F] hover:bg-[#0E6F3A] text-white text-xs font-semibold"
               >
                 <Play className="w-3.5 h-3.5" />
@@ -510,9 +655,13 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               </button>
 
               <button
-                onClick={() => {
-                  onUpdateLastRead(activeSurah.number, selectedAyah.numberInSurah, selectedAyah.page);
-                }}
+                onClick={() =>
+                  onUpdateLastRead(
+                    selectedVerse.surah.number,
+                    selectedVerse.ayah.numberInSurah,
+                    selectedVerse.ayah.page
+                  )
+                }
                 className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs font-semibold ${
                   selectedIsLastRead
                     ? 'bg-[#15964F]/15 text-[#15964F] dark:text-[#22C56A] border border-[#15964F]'
@@ -525,7 +674,11 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
 
               <button
                 onClick={() =>
-                  onToggleBookmark(activeSurah, selectedAyah.numberInSurah, selectedAyah.text)
+                  onToggleBookmark(
+                    selectedVerse.surah,
+                    selectedVerse.ayah.numberInSurah,
+                    selectedVerse.ayah.text
+                  )
                 }
                 className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl text-xs font-semibold ${
                   selectedIsBookmarked
@@ -542,7 +695,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               </button>
 
               <button
-                onClick={() => setSelectedAyah(null)}
+                onClick={() => setSelectedVerse(null)}
                 aria-label="Close verse actions"
                 className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700"
               >
@@ -552,28 +705,29 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
           </div>
         )}
 
-        {/* Bottom Surah Navigation */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Bottom Page Navigation */}
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <button
-            onClick={() => activeSurah.number > 1 && openSurahAt(activeSurah.number - 1)}
-            disabled={activeSurah.number <= 1}
+            onClick={() => activePageData.page > 1 && openPageAt(activePageData.page - 1)}
+            disabled={activePageData.page <= 1}
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121C16] text-sm font-medium disabled:opacity-40"
           >
             <ArrowLeft className="w-4 h-4" />
-            Previous Surah
+            Page {Math.max(1, activePageData.page - 1)}
           </button>
+
           <button
-            onClick={() => activeSurah.number < 114 && openSurahAt(activeSurah.number + 1)}
-            disabled={activeSurah.number >= 114}
+            onClick={() => activePageData.page < 604 && openPageAt(activePageData.page + 1)}
+            disabled={activePageData.page >= 604}
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#15964F] text-white text-sm font-medium disabled:opacity-40"
           >
-            Next Surah
+            Page {Math.min(604, activePageData.page + 1)}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
         <p className="text-xs text-center text-slate-500 dark:text-slate-400">
-          Verified Text Source: {quranData.source} · Riwayah: {quranData.riwayah}
+          Madani Mushaf Layout (Pages 1–604) · {quranData.riwayah} · Tap any verse to listen, bookmark, or save spot.
         </p>
       </div>
     );
@@ -591,7 +745,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Al-Qur'an Al-Kareem</h1>
           <p className="text-sm text-emerald-50">
-            All 114 Surahs and 30 Juz bundled locally with continuous Mushaf reading & live Ayah tracing.
+            Authentic 604-page Madani Mushaf reading with live Ayah-by-Ayah recitation tracing.
           </p>
         </div>
 
@@ -603,7 +757,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
             >
               <BookOpen className="w-4 h-4 shrink-0" />
               <span className="truncate">
-                Continue: {lastReadSurah.englishName} ({lastRead.surahNumber}:{lastRead.ayahNumber})
+                Continue: {lastReadSurah.englishName} ({lastRead.surahNumber}:{lastRead.ayahNumber}) · Page {lastRead.page}
               </span>
             </button>
           )}
@@ -673,7 +827,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                         {s.englishName}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                        {s.englishNameTranslation} · {s.ayahs.length} Ayahs
+                        {s.englishNameTranslation} · {s.ayahs.length} Ayahs · Page {s.ayahs[0]?.page}
                         {isDownloaded ? ' · Offline Audio' : ''}
                       </p>
                     </div>
@@ -729,7 +883,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
               className="w-32 min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent font-mono-num text-sm"
             />
             <button
-              onClick={() => handleJumpToPage(Number(jumpPage) || 1)}
+              onClick={() => openPageAt(Number(jumpPage) || 1)}
               className="min-h-[44px] px-5 py-2 rounded-xl bg-[#15964F] text-white text-sm font-medium hover:bg-[#0E6F3A]"
             >
               Open Page
@@ -747,7 +901,7 @@ export const QuranReaderView: React.FC<QuranReaderViewProps> = ({
                 No bookmarks saved yet
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Open any Surah and tap any verse to bookmark it offline.
+                Open any Mushaf page and tap any verse to bookmark it offline.
               </p>
             </div>
           ) : (

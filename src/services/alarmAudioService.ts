@@ -1,7 +1,9 @@
 import type { AlarmSoundId } from '../types';
 
 let activeCtx: AudioContext | null = null;
+let masterBus: GainNode | null = null;
 let alarmLoopInterval: number | null = null;
+const activeNodes = new Set<AudioNode>();
 
 function getOrCreateAudioCtx(): AudioContext | null {
   try {
@@ -11,6 +13,19 @@ function getOrCreateAudioCtx(): AudioContext | null {
     if (!AudioCtx) return null;
     if (!activeCtx) {
       activeCtx = new AudioCtx();
+      const compressor = activeCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, activeCtx.currentTime);
+      compressor.knee.setValueAtTime(12, activeCtx.currentTime);
+      compressor.ratio.setValueAtTime(8, activeCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, activeCtx.currentTime);
+      compressor.release.setValueAtTime(0.15, activeCtx.currentTime);
+
+      const gain = activeCtx.createGain();
+      gain.gain.setValueAtTime(0.98, activeCtx.currentTime);
+
+      gain.connect(compressor);
+      compressor.connect(activeCtx.destination);
+      masterBus = gain;
     }
     return activeCtx;
   } catch {
@@ -27,67 +42,164 @@ export function unlockAlarmAudio(): boolean {
   return true;
 }
 
-function playTone(
+function stopScheduledTones(): void {
+  for (const node of activeNodes) {
+    try {
+      if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+        (node as OscillatorNode).stop();
+      }
+      node.disconnect();
+    } catch {
+      // Ignore already-stopped nodes
+    }
+  }
+  activeNodes.clear();
+}
+
+function playRichNote(
   freq: number,
   durationMs: number,
-  type: OscillatorType = 'sine',
+  type: OscillatorType = 'triangle',
   delayMs = 0,
-  gainPeak = 0.28
+  gainPeak = 0.82,
+  withOctaveHarmonic = true
 ) {
   try {
     const ctx = getOrCreateAudioCtx();
-    if (!ctx) return;
+    if (!ctx || !masterBus) return;
     if (ctx.state === 'suspended') {
       void ctx.resume();
     }
+
     const start = ctx.currentTime + delayMs / 1000;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
+    const durSec = durationMs / 1000;
 
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + durationMs / 1000);
+    const osc1 = ctx.createOscillator();
+    const noteGain = ctx.createGain();
+    osc1.type = type;
+    osc1.frequency.setValueAtTime(freq, start);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + durationMs / 1000 + 0.02);
+    noteGain.gain.setValueAtTime(0.001, start);
+    noteGain.gain.exponentialRampToValueAtTime(Math.min(1.0, gainPeak), start + 0.025);
+    noteGain.gain.setValueAtTime(Math.min(1.0, gainPeak * 0.9), start + Math.max(0.05, durSec * 0.55));
+    noteGain.gain.exponentialRampToValueAtTime(0.001, start + durSec);
+
+    osc1.connect(noteGain);
+    noteGain.connect(masterBus);
+    activeNodes.add(osc1);
+    osc1.onended = () => {
+      activeNodes.delete(osc1);
+    };
+    osc1.start(start);
+    osc1.stop(start + durSec + 0.03);
+
+    if (withOctaveHarmonic) {
+      const osc2 = ctx.createOscillator();
+      const harmGain = ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 2, start);
+
+      harmGain.gain.setValueAtTime(0.001, start);
+      harmGain.gain.exponentialRampToValueAtTime(Math.min(0.6, gainPeak * 0.48), start + 0.02);
+      harmGain.gain.exponentialRampToValueAtTime(0.001, start + durSec * 0.85);
+
+      osc2.connect(harmGain);
+      harmGain.connect(masterBus);
+      activeNodes.add(osc2);
+      osc2.onended = () => {
+        activeNodes.delete(osc2);
+      };
+      osc2.start(start);
+      osc2.stop(start + durSec + 0.03);
+    }
   } catch {
     // Ignore audio context error before user gesture
   }
 }
 
-export function playAlarmSoundOnce(sound: AlarmSoundId): void {
+/** Plays a loud ~5-second melodic alarm phrase for the selected ringtone */
+export function playAlarmSoundOnce(sound: AlarmSoundId): number {
+  stopScheduledTones();
   switch (sound) {
-    case 'fajr_chime':
-      playTone(523.25, 350, 'sine', 0, 0.28);
-      playTone(659.25, 350, 'sine', 240, 0.28);
-      playTone(783.99, 550, 'sine', 480, 0.3);
-      break;
-    case 'tahajjud_bell':
-      playTone(440, 600, 'triangle', 0, 0.24);
-      playTone(554.37, 650, 'sine', 380, 0.26);
-      break;
-    case 'classic_tone':
-      playTone(880, 180, 'square', 0, 0.14);
-      playTone(880, 180, 'square', 240, 0.14);
-      playTone(880, 180, 'square', 480, 0.14);
-      break;
-    case 'soft_pulse':
-      playTone(392, 420, 'sine', 0, 0.22);
-      playTone(493.88, 480, 'sine', 350, 0.22);
-      break;
+    case 'fajr_chime': {
+      // Loud, resonant 5-second Dawn Chime (G5-B5-D6-G6 progression)
+      const notes = [
+        [783.99, 650, 0],
+        [987.77, 650, 420],
+        [1174.66, 750, 840],
+        [1567.98, 1100, 1260],
+        [1174.66, 600, 2350],
+        [987.77, 600, 2850],
+        [1174.66, 650, 3350],
+        [1567.98, 1250, 3850],
+      ];
+      for (const [f, d, t] of notes) {
+        playRichNote(f, d, 'triangle', t, 0.88, true);
+      }
+      return 5200;
+    }
+    case 'tahajjud_bell': {
+      // Deep, loud, sustained Tahajjud Bell (~5.2s)
+      const notes = [
+        [659.25, 950, 0],
+        [830.61, 950, 620],
+        [987.77, 1100, 1240],
+        [1318.51, 1300, 1950],
+        [987.77, 850, 3150],
+        [1318.51, 1350, 3800],
+      ];
+      for (const [f, d, t] of notes) {
+        playRichNote(f, d, 'triangle', t, 0.9, true);
+      }
+      return 5250;
+    }
+    case 'classic_tone': {
+      // Loud piercing classic digital clock ringtone (~4.8s double-bursts)
+      const bursts = [0, 300, 600, 1300, 1600, 1900, 2600, 2900, 3200, 3900, 4200, 4500];
+      for (const t of bursts) {
+        playRichNote(1396.91, 210, 'sawtooth', t, 0.78, true);
+        playRichNote(1864.66, 210, 'square', t, 0.45, false);
+      }
+      return 5000;
+    }
+    case 'soft_pulse': {
+      // Loud, long Hijaz-inspired rising chime (~5.2s)
+      const notes = [
+        [587.33, 620, 0],
+        [622.25, 620, 480],
+        [739.99, 680, 960],
+        [783.99, 850, 1480],
+        [880.0, 950, 2150],
+        [783.99, 650, 2950],
+        [739.99, 650, 3450],
+        [587.33, 1200, 3950],
+      ];
+      for (const [f, d, t] of notes) {
+        playRichNote(f, d, 'triangle', t, 0.88, true);
+      }
+      return 5250;
+    }
   }
+}
+
+/** Crisp shorter chime for advance timetable / prayer reminders */
+export function playNotificationChime(sound: AlarmSoundId = 'fajr_chime'): void {
+  if (sound === 'classic_tone') {
+    playRichNote(1174.66, 220, 'triangle', 0, 0.72, true);
+    playRichNote(1567.98, 380, 'triangle', 240, 0.75, true);
+    return;
+  }
+  playRichNote(783.99, 320, 'triangle', 0, 0.72, true);
+  playRichNote(1046.5, 420, 'triangle', 260, 0.76, true);
+  playRichNote(1318.51, 650, 'triangle', 540, 0.78, true);
 }
 
 export function startAlarmLoop(sound: AlarmSoundId): void {
   stopAlarmLoop();
-  playAlarmSoundOnce(sound);
+  const phraseMs = playAlarmSoundOnce(sound);
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
-      navigator.vibrate([400, 200, 400, 200, 400]);
+      navigator.vibrate([600, 200, 600, 200, 600, 200, 600]);
     } catch {
       // Ignore unsupported vibrate
     }
@@ -96,12 +208,12 @@ export function startAlarmLoop(sound: AlarmSoundId): void {
     playAlarmSoundOnce(sound);
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
-        navigator.vibrate([400, 200, 400]);
+        navigator.vibrate([600, 200, 600, 200, 600]);
       } catch {
         // Ignore
       }
     }
-  }, 2400);
+  }, phraseMs);
 }
 
 export function stopAlarmLoop(): void {
@@ -109,6 +221,7 @@ export function stopAlarmLoop(): void {
     window.clearInterval(alarmLoopInterval);
     alarmLoopInterval = null;
   }
+  stopScheduledTones();
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate(0);
@@ -151,7 +264,7 @@ export async function sendLocalBrowserNotification(
     tag: options?.isAlarm ? 'quran-companion-alarm' : 'quran-companion-reminder',
     renotify: true,
     requireInteraction: !!options?.isAlarm,
-    vibrate: options?.isAlarm ? [400, 200, 400] : [200, 100, 200],
+    vibrate: options?.isAlarm ? [600, 200, 600, 200, 600] : [300, 120, 300],
   };
 
   // Prefer ServiceWorkerRegistration.showNotification for Android Chrome & installed PWAs

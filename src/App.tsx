@@ -30,6 +30,7 @@ import { DEFAULT_TIMETABLE } from './data/timetableData';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   playAlarmSoundOnce,
+  playNotificationChime,
   sendLocalBrowserNotification,
   startAlarmLoop,
   stopAlarmLoop,
@@ -221,11 +222,11 @@ function AppShell() {
           if (!isTimetableCategoryEnabled(act)) continue;
           const startMins = parseTimeToMinutes(act.startTime);
           const leadTriggerMins = ((startMins - notif.leadMinutes) + 1440) % 1440;
-          if (notif.leadMinutes > 0 && currentMins === leadTriggerMins) {
+            if (notif.leadMinutes > 0 && currentMins === leadTriggerMins) {
             const k = `lead:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
-              if (notif.soundEnabled) playAlarmSoundOnce('soft_pulse');
+              if (notif.soundEnabled) playNotificationChime('soft_pulse');
               void sendLocalBrowserNotification(
                 `Upcoming in ${notif.leadMinutes} min`,
                 act.title
@@ -236,7 +237,7 @@ function AppShell() {
             const k = `start:${dateKey}:${hhmm}:${act.id}`;
             if (!firedMinuteKeysRef.current.has(k)) {
               firedMinuteKeysRef.current.add(k);
-              if (notif.soundEnabled) playAlarmSoundOnce('soft_pulse');
+              if (notif.soundEnabled) playNotificationChime('soft_pulse');
               void sendLocalBrowserNotification('Activity Starting Now', act.title);
             }
           }
@@ -249,7 +250,7 @@ function AppShell() {
               const k = `prayer:${dateKey}:${hhmm}:${prayerName}`;
               if (!firedMinuteKeysRef.current.has(k)) {
                 firedMinuteKeysRef.current.add(k);
-                if (notif.soundEnabled) playAlarmSoundOnce('fajr_chime');
+                if (notif.soundEnabled) playNotificationChime('fajr_chime');
                 void sendLocalBrowserNotification(
                   `Prayer Time: ${prayerName}`,
                   `Configured local Azan time (${pTime}) has entered.`
@@ -269,7 +270,7 @@ function AppShell() {
           const k = `tahajjud:${dateKey}:${hhmm}`;
           if (!firedMinuteKeysRef.current.has(k)) {
             firedMinuteKeysRef.current.add(k);
-            if (notif.soundEnabled) playAlarmSoundOnce('tahajjud_bell');
+            if (notif.soundEnabled) playNotificationChime('tahajjud_bell');
             void sendLocalBrowserNotification(
               'Tahajjud Reminder',
               `Time for Tahajjud & Addu'a (${state.tahajjud.targetTime}).`

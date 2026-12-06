@@ -426,10 +426,10 @@ export const SettingsBackupView: React.FC<SettingsBackupViewProps> = ({
               }
               className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B120E] text-sm"
             >
-              <option value="fajr_chime">Gentle Fajr Chime</option>
-              <option value="tahajjud_bell">Tahajjud Warm Bell</option>
-              <option value="classic_tone">Classic Tone</option>
-              <option value="soft_pulse">Soft Pulse</option>
+              <option value="fajr_chime">Loud Fajr Dawn Chime (Long)</option>
+              <option value="tahajjud_bell">Loud Tahajjud Sanctuary Bell (Long)</option>
+              <option value="classic_tone">Loud Classic Alarm Ringtone (Long)</option>
+              <option value="soft_pulse">Loud Hijaz Rising Chime (Long)</option>
             </select>
           </div>
 
