@@ -494,7 +494,7 @@ export const QuranAudioProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           title: `Surah ${surahName}`,
           artist: reciter.name,
           album: "Al-Qur'an Al-Kareem (Hafs 'an Asim)",
-          artwork: [{ src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' }],
+          artwork: [{ src: `${import.meta.env.BASE_URL}pwa-512x512.png`, sizes: '512x512', type: 'image/png' }],
         });
         navigator.mediaSession.setActionHandler('play', () => void audio.play());
         navigator.mediaSession.setActionHandler('pause', () => audio.pause());

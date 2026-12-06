@@ -54,7 +54,7 @@ import type {
 } from './types';
 import { getTodayDateKey, getWeekdayKey, parseTimeToMinutes } from './utils/timeUtils';
 
-const LOGO_PATH = '/assets/aistudio/Personal_Development_Quran_App_Logo_9687207c.png';
+const LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/Personal_Development_Quran_App_Logo_9687207c.png`;
 
 const NAV_ITEMS: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
   { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
@@ -123,7 +123,7 @@ function AppShell() {
     let active = true;
     void (async () => {
       try {
-        const res = await fetch('/data/quran-uthmani.json');
+        const res = await fetch(`${import.meta.env.BASE_URL}data/quran-uthmani.json`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = (await res.json()) as QuranDataset;
         if (active) {
@@ -793,10 +793,50 @@ function AppShell() {
   );
 }
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-white text-slate-900 p-6">
+          <div className="max-w-md w-full rounded-2xl border border-slate-200 p-6 space-y-3">
+            <h1 className="text-lg font-bold text-[#15964F]">
+              My Personal Development &amp; Qur&apos;an Companion
+            </h1>
+            <p className="text-sm text-slate-600">
+              Something interrupted loading on this device: {this.state.error.message}
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15964F] text-white text-sm font-medium"
+            >
+              Reload App
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <QuranAudioProvider>
-      <AppShell />
-    </QuranAudioProvider>
+    <AppErrorBoundary>
+      <QuranAudioProvider>
+        <AppShell />
+      </QuranAudioProvider>
+    </AppErrorBoundary>
   );
 }

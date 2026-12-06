@@ -143,10 +143,11 @@ export async function sendLocalBrowserNotification(
     return { sent: false, reason: 'Notification permission has not been granted yet.' };
   }
 
+  const iconUrl = `${import.meta.env.BASE_URL}pwa-192x192.png`;
   const notifOptions: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
     body,
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: iconUrl,
+    badge: iconUrl,
     tag: options?.isAlarm ? 'quran-companion-alarm' : 'quran-companion-reminder',
     renotify: true,
     requireInteraction: !!options?.isAlarm,
